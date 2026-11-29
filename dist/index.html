@@ -143,37 +143,9 @@
 <div class="journey-layout">
 <article class="timeline-card">
 <div class="timeline-header"><div><span class="eyebrow teal">SUA JORNADA</span><h2>Você está na etapa 3 de 6</h2><p class="journey-hint">2 de 6 etapas concluídas. Selecione uma etapa para ver os detalhes.</p></div><div aria-label="2 de 6 etapas concluídas, 33 por cento" class="progress-ring" role="img"><span>33%</span></div></div>
-<div class="timeline-canvas">
-<svg aria-hidden="true" class="journey-path desktop-path" preserveaspectratio="none" viewbox="0 0 1000 240">
-<path class="path-shadow" d="M90 104 C170 104 170 150 250 150 S330 94 410 94 S490 150 570 150 S650 100 730 100 S810 146 890 146"></path>
-<path class="path-done" d="M90 104 C170 104 170 150 250 150 S330 94 410 94"></path>
-</svg>
-<svg aria-hidden="true" class="journey-path mobile-path" preserveaspectratio="none" viewbox="0 0 400 1020">
-<path class="path-shadow" d="M96 80 C96 160 304 160 304 260 S96 340 96 440 S304 520 304 620 S96 700 96 800 S304 880 304 980"></path>
-<path class="path-done" d="M96 80 C96 160 304 160 304 260 S96 340 96 440"></path>
-</svg>
-<button class="timeline-node done n1" data-step="referral"><span class="node-dot">✓</span><span class="node-copy"><small>28 AGO</small><strong>Encaminhamento recebido</strong><em>Concluído</em></span></button>
-<button class="timeline-node done n2" data-step="triage"><span class="node-dot">✓</span><span class="node-copy"><small>03 SET</small><strong>Triagem cardiológica</strong><em>Concluído</em></span></button>
-<button aria-current="step" class="timeline-node current n3 selected" data-step="exam"><span class="current-callout">VOCÊ ESTÁ AQUI</span><span class="pulse"></span><span class="node-dot">3</span><span class="node-copy"><small>ETAPA ATUAL</small><strong>Eletrocardiograma</strong><em>Agendado para 24 set.</em></span></button>
-<button class="timeline-node next n4" data-step="consult"><span class="node-dot">4</span><span class="node-copy"><small>PRÓXIMA</small><strong>Consulta cardiológica</strong><em>Prevista para 02 out.</em></span></button>
-<button class="timeline-node future n5" data-step="diagnosis"><span class="node-dot">5</span><span class="node-copy"><small>DEPOIS</small><strong>Avaliação e diagnóstico</strong><em>Aguardando</em></span></button>
-<button class="timeline-node future n6" data-step="followup"><span class="node-dot">6</span><span class="node-copy"><small>ETAPA FINAL</small><strong>Plano de acompanhamento</strong><em>Aguardando</em></span></button>
-</div>
+<ol class="vtimeline" aria-label="Etapas da jornada"></ol>
+<p class="vt-footer"></p>
 </article>
-<aside aria-live="polite" class="detail-panel">
-<div class="panel-accent"></div>
-<div class="detail-top"><span class="eyebrow teal">ETAPA SELECIONADA</span><span class="status-pill scheduled">Agendado</span></div>
-<h2 class="detail-title">Eletrocardiograma</h2>
-<p class="detail-summary">Exame que registra a atividade elétrica do coração e ajuda na avaliação cardiológica.</p>
-<div class="detail-list">
-<div><span class="detail-icon">▣</span><span><small>Data prevista ou realizada</small><strong>24 de setembro</strong></span></div>
-<div><span class="detail-icon">⌖</span><span><small>Local</small><strong>Hospital Universitário — Bloco B</strong></span></div>
-<div><span class="detail-icon">♙</span><span><small>Responsável</small><strong>Setor de Cardiologia</strong></span></div>
-</div>
-<div class="pending-box"><div class="pending-title"><span>!</span><strong>Antes de ir</strong></div><p>Leve um documento com foto e chegue com 15 minutos de antecedência.</p></div>
-<p class="detail-source">Informações registradas pela equipe de saúde.</p>
-<footer>Dados sintéticos · Salvos no servidor</footer>
-</aside>
 </div>
 <section aria-labelledby="patient-referrals-title" class="journey-referrals" id="patient-referrals" hidden>
 <div class="section-heading"><div><span class="eyebrow teal">ENCAMINHAMENTOS</span><h2 id="patient-referrals-title">Atualizações do Secretariado</h2><p>As informações abaixo correspondem ao mesmo encaminhamento registrado pela equipe.</p></div></div>
