@@ -2,13 +2,18 @@
 
 const { exigir, permitir } = require('./validacao.js');
 
-async function buscarPacientes(conexao, usuario, busca = '') {
+async function buscarPacientes(conexao, usuario, busca = '', pagina) {
   permitir(usuario, 'profissional');
+  const paginado = pagina !== undefined;
+  const numero = paginado && typeof pagina === 'string' && /^\d{1,6}$/.test(pagina) ? Number(pagina) : 0;
+  exigir(!paginado || numero > 0, 'Informe uma página válida.');
+  const limite = paginado ? 10 : 30;
   const consulta = await conexao.query(
-    'SELECT dados FROM pacientes WHERE nome ILIKE $1 OR cns LIKE $1 OR id ILIKE $1 ORDER BY nome LIMIT 30',
-    [`%${String(busca).slice(0, 150)}%`]
+    'SELECT dados FROM pacientes WHERE nome ILIKE $1 OR cns LIKE $1 OR id ILIKE $1 ORDER BY nome, id LIMIT $2 OFFSET $3',
+    [`%${String(busca).slice(0, 150)}%`, limite + Number(paginado), paginado ? (numero - 1) * limite : 0]
   );
-  return consulta.rows.map((linha) => linha.dados);
+  const pacientes = consulta.rows.slice(0, limite).map((linha) => linha.dados);
+  return paginado ? { pacientes, pagina: numero, temProxima: consulta.rows.length > limite } : pacientes;
 }
 
 async function consultarEstado(conexao, usuario, pacienteId) {

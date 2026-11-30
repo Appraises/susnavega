@@ -56,7 +56,7 @@ function criarAplicacao(banco, opcoes = {}) {
     await sair(banco, requisicao);
     resposta.set('Set-Cookie', cookieSessao('', opcoes.cookieSeguro)).json({ mensagem: 'Sessão encerrada.' });
   });
-  aplicacao.get('/api/pacientes', async (requisicao, resposta) => resposta.json(await buscarPacientes(banco, requisicao.usuario, requisicao.query.busca)));
+  aplicacao.get('/api/pacientes', async (requisicao, resposta) => resposta.json(await buscarPacientes(banco, requisicao.usuario, requisicao.query.busca, requisicao.query.pagina)));
   aplicacao.get('/api/estado', async (requisicao, resposta) => {
     const estado = await transacao(banco, async (conexao) => {
       await conexao.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
