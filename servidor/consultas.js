@@ -1,6 +1,7 @@
 'use strict';
 
 const { exigir, permitir } = require('./validacao.js');
+const modelo = require('../dist/model.js');
 
 async function buscarPacientes(conexao, usuario, busca = '', pagina) {
   permitir(usuario, 'profissional');
@@ -50,7 +51,11 @@ async function consultarEstado(conexao, usuario, pacienteId) {
   return {
     version: 3,
     patient: cadastro.rows[0].dados,
-    journeys: jornadas,
+    journeys: jornadas.map((jornada) => ({
+      ...jornada,
+      nextStep: modelo.nextStep(jornada),
+      stageAvailability: Object.fromEntries(jornada.stages.map((etapa) => [etapa.id, modelo.stageAvailability(jornada, etapa)]))
+    })),
     events: historico.rows.map((linha) => linha.dados),
     referrals: encaminhamentos.rows.map((registro) => {
       const etapa = etapas.rows.find((linha) => linha.id === registro.etapa_id);
