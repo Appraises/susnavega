@@ -71,6 +71,7 @@ function closeMenu() {
 }
 
 function showLogin() {
+  document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
   document.querySelector('.prototype-shell').hidden = true;
   closeMenu();
@@ -860,7 +861,20 @@ referralForm.addEventListener('submit', async (evento) => {
   }
 });
 
-window.addEventListener('focus', atualizarDados);
+document.querySelector('#refresh-journey').addEventListener('click', async () => {
+  const situacao = document.querySelector('#refresh-status');
+  try {
+    if (await atualizarDados(true)) {
+      situacao.textContent = 'Dados atualizados';
+      showToast('Dados atualizados', 'A tela mostra os dados mais recentes do servidor.');
+    }
+  } catch (erro) {
+    situacao.textContent = 'Não foi possível atualizar';
+    showToast('Atualização indisponível', erro.message);
+  }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarDados(); });
+window.addEventListener('focus', () => atualizarDados());
 setInterval(atualizarDados, 8000);
 
 document.querySelector('#journey-start').value = Model.localDate(new Date());

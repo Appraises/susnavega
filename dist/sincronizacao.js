@@ -75,11 +75,18 @@ async function iniciarAplicacao() {
   }
 }
 
-async function atualizarDados() {
+async function atualizarDados(manual = false) {
   const editando = document.querySelector('.modal-backdrop.open, dialog[open], #professional-create.active');
   if (!session || atualizandoDados || lendoEstado || salvandoAlteracao || editando || document.hidden) return;
   atualizandoDados = true;
-  try { if (await carregarEstado()) renderAll(); }
-  catch (erro) { if (erro.codigo === 401) { session = null; showLogin(); } }
+  try {
+    if (!await carregarEstado()) return false;
+    renderAll();
+    return true;
+  } catch (erro) {
+    if (erro.codigo === 401) { session = null; state = estadoVazio(); showLogin(); }
+    else if (manual) throw erro;
+    return false;
+  }
   finally { atualizandoDados = false; }
 }
