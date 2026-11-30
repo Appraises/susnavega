@@ -125,7 +125,7 @@ function renderPatientHome() {
   section.querySelector('.count-pill').textContent = `${visible.length} ${visible.length === 1 ? 'jornada' : 'jornadas'}`;
   section.querySelector('.journey-grid').innerHTML = visible.length ? visible.map((journey) => {
     const info = progress(journey);
-    const next = Model.nextStep(journey);
+    const next = journey.nextStep || Model.nextStep(journey);
     const symbol = journeySymbol(journey);
     return `<article class="journey-card featured" role="button" tabindex="0" data-screen="patient-journey" data-journey-id="${escaparHtml(journey.id)}" aria-label="Abrir ${escaparHtml(journey.title)}">
       <div class="card-top">${statusPill(Model.journeyStatus(journey))}<span class="card-code">${escaparHtml(journey.id)}</span></div>
@@ -142,7 +142,7 @@ function renderPatientHome() {
   const attention = section.querySelector('.attention-card');
   const button = attention.querySelector('button');
   if (target) {
-    const next = Model.nextStep(target);
+    const next = target.nextStep || Model.nextStep(target);
     const hasPending = next.kind === 'pending';
     const patientAction = hasPending && next.owner === 'Paciente';
     attention.classList.toggle('is-calm', !hasPending);
@@ -234,6 +234,7 @@ function renderPatientJourney() {
       </button>`;
     }).join('')}`;
   renderPatientDetail(journey);
+  renderDisponibilidade('#patient-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#patient-referrals', journey.id);
 }
 
@@ -408,6 +409,7 @@ function renderProfessionalManage() {
   screen.querySelector('.situation-history').innerHTML = situationEvent
     ? `<strong>Última alteração: ${escaparHtml(situationEvent.from)} → ${escaparHtml(situationEvent.to)}</strong><small>Motivo: ${escaparHtml(situationEvent.reason)}</small><small>${escaparHtml(situationEvent.actor)} · ${escaparHtml(dataDoEvento(situationEvent.at))}</small>`
     : '<small>Nenhuma mudança de situação registrada nesta jornada.</small>';
+  renderDisponibilidade('#professional-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#professional-referrals', journey.id);
 }
 
@@ -919,3 +921,16 @@ function atualizarPreRequisitos() {
   });
 }
 createForm.addEventListener('change', (evento) => { if (evento.target.classList.contains('stage-name')) atualizarPreRequisitos(); });
+
+function renderDisponibilidade(seletor, jornada) {
+  const painel = document.querySelector(seletor);
+  const disponibilidade = jornada.stageAvailability || {};
+  const proximas = jornada.stages.filter((etapa) => etapa.status !== 'Concluído');
+  painel.hidden = !proximas.length || ['Suspensa', 'Concluída'].includes(jornada.situacao);
+  painel.innerHTML = `<h2>Próximas etapas</h2><ul>${proximas.map((etapa) => {
+    const situacao = disponibilidade[etapa.id];
+    const dependencias = (situacao?.missing || []).map((id) => jornada.stages.find((item) => item.id === id)?.title || id);
+    const resumo = situacao?.available ? 'Disponível' : situacao?.blocked ? 'Bloqueada por pendência' : 'Aguarda ' + dependencias.join(', ');
+    return `<li><strong>${escaparHtml(etapa.title)}</strong> · ${escaparHtml(resumo)}</li>`;
+  }).join('')}</ul>`;
+}
