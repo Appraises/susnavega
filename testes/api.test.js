@@ -232,7 +232,7 @@ test('RF013: encaminhamentos ficam restritos ao Secretariado e outras operaçõe
     ['/api/encaminhamentos/opcoes', 'GET']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 403);
   const tabelas = await banco.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename', [esquema]);
-  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'pacientes', 'sessoes', 'usuarios']);
+  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'sessoes', 'usuarios']);
 });
 
 test('RF007: sessão expirada não permite consultar dados', async () => {

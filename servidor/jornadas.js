@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { notificar } = require('./avisos.js');
 const { exigir, texto, dataValida, permitir } = require('./validacao.js');
 
 const SITUACOES_ETAPA = ['Aguardando', 'Agendado', 'Em andamento', 'Concluído', 'Pendente', 'Devolvido'];
@@ -50,12 +51,13 @@ async function registrarEvento(conexao, jornada, usuario, titulo, detalhes = {})
   return evento;
 }
 
-async function salvarEtapas(conexao, jornada, usuario, titulo, detalhes = {}) {
+async function salvarEtapas(conexao, jornada, usuario, titulo, detalhes = {}, aviso = null) {
   for (const etapa of jornada.etapas) {
     await conexao.query('UPDATE etapas SET dados = $1 WHERE id = $2 AND jornada_id = $3', [etapa, etapa.id, jornada.id]);
   }
   await conexao.query('UPDATE jornadas SET situacao = $1, versao = versao + 1, atualizada_em = $2 WHERE id = $3', [jornada.situacao, new Date().toISOString(), jornada.id]);
-  await registrarEvento(conexao, jornada, usuario, titulo, detalhes);
+  const evento = await registrarEvento(conexao, jornada, usuario, titulo, detalhes);
+  if (aviso) await notificar(conexao, jornada, evento, aviso);
   return jornada.id;
 }
 
@@ -113,6 +115,7 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
       pendencia.resolvedAt = new Date().toISOString();
     }
   }
+  let aviso = null;
   let tituloEvento = 'Etapa atualizada';
   if (dados.pendencia) {
     const entrada = dados.pendencia;
@@ -124,6 +127,7 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
     exigir(['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado'].includes(pendencia.owner), 'Responsável pela pendência inválido.');
     etapa.pending.push(pendencia);
     tituloEvento = 'Pendência registrada';
+    aviso = { ...pendencia, stageId: etapa.id, title: tituloEvento };
   }
   if (['Em andamento', 'Concluído'].includes(dados.situacao)) {
     exigir(etapa.dependsOn.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
@@ -133,7 +137,7 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
   Object.assign(etapa, { status: dados.situacao, owner: responsavel, date: data, observation: observacao, updatedAt: new Date().toISOString() });
   if (jornada.situacao === 'Planejada' && ['Em andamento', 'Concluído'].includes(etapa.status)) jornada.situacao = 'Ativa';
   if (dados.resolverPendencia) tituloEvento = 'Pendência resolvida';
-  return salvarEtapas(conexao, jornada, usuario, tituloEvento, { stageId: etapa.id, before: anterior, after: etapa });
+  return salvarEtapas(conexao, jornada, usuario, tituloEvento, { stageId: etapa.id, before: anterior, after: etapa }, aviso);
 }
 
 async function alterarSituacao(conexao, usuario, id, dados) {
