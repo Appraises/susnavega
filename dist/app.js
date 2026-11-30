@@ -623,7 +623,7 @@ document.addEventListener('click', async (event) => {
   const pacienteEscolhido = event.target.closest('[data-escolher-paciente]');
   if (pacienteEscolhido) {
     try {
-      await carregarEstado(pacienteEscolhido.dataset.escolherPaciente);
+      if (!await carregarEstado(pacienteEscolhido.dataset.escolherPaciente)) return;
       patientJourneyId = state.journeys[0]?.id; professionalJourneyId = patientJourneyId;
       showScreen('professional-history');
     } catch (erro) { showToast('Não foi possível consultar', erro.message); }
