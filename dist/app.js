@@ -752,7 +752,7 @@ createForm.addEventListener('submit', async (evento) => {
     const linhas = [...createForm.querySelectorAll('.stage-row')];
     const etapas = linhas.map((linha, indice) => ({
       nome: linha.querySelector('.stage-name').value, responsavel: linha.querySelector('.stage-owner').value,
-      preRequisitos: [...linha.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
+      preRequisitos: [...row.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
     }));
     const criada = await salvarAlteracao('/jornadas', 'POST', {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
@@ -875,6 +875,26 @@ document.querySelector('#refresh-journey').addEventListener('click', async () =>
   }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarDados(); });
+document.querySelector('.form-summary').insertAdjacentHTML('beforeend', '<div class="info-box"><strong>Cenário sintético</strong><p>Cria uma jornada de exemplo com dois exames independentes e consulta condicionada aos dois.</p><button class="ghost-button" type="button" id="parallel-example">Criar exemplo com etapas paralelas</button></div>');
+document.querySelector('#parallel-example').addEventListener('click', async () => {
+  if (session?.role !== 'professional') return;
+  try {
+    const criada = await salvarAlteracao('/jornadas', 'POST', {
+      pacienteId: state.patient.id, titulo: 'Avaliação com etapas paralelas', tipo: 'Demonstração sintética',
+      objetivo: 'Demonstrar duas etapas independentes antes da consulta.',
+      unidade: 'Hospital Universitário', inicio: Model.localDate(new Date()),
+      etapas: [
+        { nome: 'Triagem inicial', responsavel: 'Equipe hospitalar', preRequisitos: [] },
+        { nome: 'Exame A', responsavel: 'Setor de exames', preRequisitos: [0] },
+        { nome: 'Exame B', responsavel: 'Laboratório', preRequisitos: [0] },
+        { nome: 'Consulta de avaliação', responsavel: 'Profissional de Saúde', preRequisitos: [1, 2] }
+      ]
+    });
+    professionalJourneyId = criada.id; professionalStageId = null; showScreen('professional-manage');
+    showToast('Exemplo criado', 'Inicie e conclua a triagem para liberar os dois exames.');
+  } catch (erro) { showToast('Não foi possível criar', erro.message); }
+});
+
 window.addEventListener('focus', () => atualizarDados());
 setInterval(atualizarDados, 8000);
 
