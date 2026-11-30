@@ -754,7 +754,7 @@ createForm.addEventListener('submit', async (evento) => {
     const linhas = [...createForm.querySelectorAll('.stage-row')];
     const etapas = linhas.map((linha, indice) => ({
       nome: linha.querySelector('.stage-name').value, responsavel: linha.querySelector('.stage-owner').value,
-      preRequisitos: [...row.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
+      preRequisitos: [...linha.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
     }));
     const criada = await salvarAlteracao('/jornadas', 'POST', {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
