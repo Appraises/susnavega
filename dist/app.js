@@ -443,6 +443,7 @@ function renumberStages() {
     row.querySelector('.stage-owner').setAttribute('aria-label', `Responsável pela etapa ${index + 1}`);
     row.querySelector('.move-stage').disabled = index === rows.length - 1;
   });
+  atualizarPreRequisitos();
   renderCreateSummary();
 }
 
@@ -751,7 +752,7 @@ createForm.addEventListener('submit', async (evento) => {
     const linhas = [...createForm.querySelectorAll('.stage-row')];
     const etapas = linhas.map((linha, indice) => ({
       nome: linha.querySelector('.stage-name').value, responsavel: linha.querySelector('.stage-owner').value,
-      preRequisitos: indice ? [indice - 1] : []
+      preRequisitos: [...linha.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
     }));
     const criada = await salvarAlteracao('/jornadas', 'POST', {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
@@ -880,3 +881,21 @@ setInterval(atualizarDados, 8000);
 document.querySelector('#journey-start').value = Model.localDate(new Date());
 renumberStages();
 iniciarAplicacao();
+
+function atualizarPreRequisitos() {
+  const linhas = [...document.querySelectorAll('.stage-row')];
+  linhas.forEach((linha) => { linha.dataset.chave ||= crypto.randomUUID(); });
+  linhas.forEach((linha, indice) => {
+    let seletor = linha.querySelector('.pre-requisitos');
+    const escolhas = seletor ? [...seletor.selectedOptions].map((opcao) => opcao.value) : indice ? [linhas[indice - 1].dataset.chave] : [];
+    if (!seletor) {
+      const rotulo = document.createElement('label');
+      rotulo.className = 'dependencias-etapa';
+      rotulo.innerHTML = 'Pré-requisitos <small>Sem seleção: etapa independente. Use Ctrl para selecionar mais de uma.</small><select class="pre-requisitos" multiple></select>';
+      linha.append(rotulo); seletor = rotulo.querySelector('select');
+    }
+    seletor.setAttribute('aria-label', 'Pré-requisitos da etapa ' + (indice + 1));
+    seletor.innerHTML = linhas.filter((outra) => outra !== linha).map((outra) => `<option value="${escaparHtml(outra.dataset.chave)}" ${escolhas.includes(outra.dataset.chave) ? 'selected' : ''}>${escaparHtml(outra.querySelector('.stage-name').value || 'Etapa ' + (linhas.indexOf(outra) + 1))}</option>`).join('');
+  });
+}
+createForm.addEventListener('change', (evento) => { if (evento.target.classList.contains('stage-name')) atualizarPreRequisitos(); });

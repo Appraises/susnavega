@@ -538,3 +538,7 @@ input:disabled { color: #75858f; background: #eef3f5; }
 
 #refresh-journey { padding: 6px 8px; font-size: .76rem; }
 #refresh-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.dependencias-etapa { grid-column: 2 / -1; display: grid; gap: 4px; }
+.dependencias-etapa select { min-height: 5rem; width: 100%; }
+.dependencias-etapa small { color: var(--muted); }
