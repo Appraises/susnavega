@@ -7,18 +7,35 @@ function estadoVazio() {
   return { patient: { id: '', name: '', shortName: '', cns: '', unit: '' }, journeys: [], events: [], referrals: [], referralOptions: [] };
 }
 
+let ultimaLeitura = 0;
+let lendoEstado = 0;
+
 async function carregarEstado(pacienteId) {
-  if (session?.role === 'secretariat') {
-    const [lista, opcoes] = await Promise.all([
-      requisitarApi('/encaminhamentos'),
-      requisitarApi('/encaminhamentos/opcoes')
-    ]);
-    state = { ...estadoVazio(), referrals: lista.encaminhamentos, referralOptions: opcoes.opcoes };
-    return;
+  const sessaoDaLeitura = session;
+  const leitura = ++ultimaLeitura;
+  let dados;
+  lendoEstado += 1;
+  try {
+    if (sessaoDaLeitura?.role === 'secretariat') {
+      const [lista, opcoes] = await Promise.all([
+        requisitarApi('/encaminhamentos'),
+        requisitarApi('/encaminhamentos/opcoes')
+      ]);
+      dados = { ...estadoVazio(), referrals: lista.encaminhamentos, referralOptions: opcoes.opcoes };
+    } else {
+      const parametro = pacienteId || state.patient.id;
+      dados = await requisitarApi('/estado' + (parametro ? '?paciente=' + encodeURIComponent(parametro) : ''));
+      dados.referrals ||= [];
+    }
+  } catch (erro) {
+    if (leitura !== ultimaLeitura || session !== sessaoDaLeitura) return false;
+    throw erro;
+  } finally {
+    lendoEstado -= 1;
   }
-  const parametro = pacienteId || state.patient.id;
-  state = await requisitarApi('/estado' + (parametro ? '?paciente=' + encodeURIComponent(parametro) : ''));
-  state.referrals ||= [];
+  if (leitura !== ultimaLeitura || session !== sessaoDaLeitura) return false;
+  state = dados;
+  return true;
 }
 
 async function salvarAlteracao(caminho, metodo, dados) {
@@ -58,11 +75,18 @@ async function iniciarAplicacao() {
   }
 }
 
-async function atualizarDados() {
+async function atualizarDados(manual = false) {
   const editando = document.querySelector('.modal-backdrop.open, dialog[open], #professional-create.active');
-  if (!session || atualizandoDados || salvandoAlteracao || editando || document.hidden) return;
+  if (!session || atualizandoDados || lendoEstado || salvandoAlteracao || editando || document.hidden) return;
   atualizandoDados = true;
-  try { await carregarEstado(); renderAll(); }
-  catch (erro) { if (erro.codigo === 401) { session = null; showLogin(); } }
+  try {
+    if (!await carregarEstado()) return false;
+    renderAll();
+    return true;
+  } catch (erro) {
+    if (erro.codigo === 401) { session = null; state = estadoVazio(); showLogin(); }
+    else if (manual) throw erro;
+    return false;
+  }
   finally { atualizandoDados = false; }
 }

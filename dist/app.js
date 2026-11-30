@@ -71,6 +71,7 @@ function closeMenu() {
 }
 
 function showLogin() {
+  document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
   document.querySelector('.prototype-shell').hidden = true;
   closeMenu();
@@ -107,6 +108,7 @@ function showScreen(id) {
       : session?.role === 'secretariat' ? SECRETARIAT_SCREENS : null;
   if (!allowed?.has(id) || !document.getElementById(id)) return;
   renderAll();
+  if (id === 'professional-search') renderSearch();
   screens.forEach((screen) => screen.classList.toggle('active', screen.id === id));
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.screen === id));
   closeMenu();
@@ -320,16 +322,28 @@ function renderSecretariat() {
   document.querySelector('#new-referral-button').title = state.referralOptions?.length ? '' : 'Não há etapas abertas disponíveis para encaminhar.';
 }
 
-async function renderSearch() {
+let paginaDaBusca = 1;
+let ultimaBusca = 0;
+
+async function renderSearch(pagina = 1) {
   if (session?.role !== 'professional') return;
+  const sessaoDaBusca = session;
+  const pedido = ++ultimaBusca;
+  const busca = document.querySelector('#patient-search').value;
   try {
-    const busca = document.querySelector('#patient-search').value;
-    const pacientes = await requisitarApi('/pacientes?busca=' + encodeURIComponent(busca));
-    if (document.querySelector('#patient-search').value !== busca) return;
-    document.querySelector('.results-wrap h2').textContent = pacientes.length + (pacientes.length === 1 ? ' paciente encontrado' : ' pacientes encontrados');
-    document.querySelectorAll('.results-wrap .patient-result').forEach((item) => item.remove());
-    document.querySelector('.results-wrap').insertAdjacentHTML('beforeend', pacientes.map((paciente) => `<button type="button" class="patient-result" data-escolher-paciente="${escaparHtml(paciente.id)}"><span class="avatar">${escaparHtml(paciente.shortName[0])}</span><span><strong>${escaparHtml(paciente.name)}</strong><small>CNS sintético: ${escaparHtml(paciente.cns)}</small></span><span>Consultar →</span></button>`).join(''));
-  } catch (erro) { showToast('Busca indisponível', erro.message); }
+    const dados = await requisitarApi('/pacientes?' + new URLSearchParams({ busca, pagina }));
+    if (pedido !== ultimaBusca || session !== sessaoDaBusca || document.querySelector('#patient-search').value !== busca) return;
+    const { pacientes, temProxima } = dados;
+    paginaDaBusca = dados.pagina;
+    document.querySelector('.results-wrap h2').textContent = pacientes.length ? 'Resultados nesta página: ' + pacientes.length : 'Nenhum paciente encontrado';
+    document.querySelector('#patient-results').innerHTML = pacientes.map((paciente) => `<button type="button" class="patient-result" data-escolher-paciente="${escaparHtml(paciente.id)}"><span class="avatar">${escaparHtml(paciente.shortName[0])}</span><span><strong>${escaparHtml(paciente.name)}</strong><small>CNS sintético: ${escaparHtml(paciente.cns)}</small></span><span>Consultar →</span></button>`).join('');
+    document.querySelector('#search-pages').hidden = paginaDaBusca === 1 && !temProxima;
+    document.querySelector('#search-page').textContent = 'Página ' + paginaDaBusca;
+    document.querySelector('#search-previous').disabled = paginaDaBusca === 1;
+    document.querySelector('#search-next').disabled = !temProxima;
+  } catch (erro) {
+    if (pedido === ultimaBusca && session === sessaoDaBusca) showToast('Busca indisponível', erro.message);
+  }
 }
 
 function renderProfessionalHistory() {
@@ -416,7 +430,6 @@ function renderAll() {
   document.querySelector('#today-label').textContent = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
   renderPatientHome();
   renderPatientJourney();
-  renderSearch();
   renderProfessionalHistory();
   renderProfessionalManage();
   renderCreateSummary();
@@ -611,7 +624,7 @@ document.addEventListener('click', async (event) => {
   const pacienteEscolhido = event.target.closest('[data-escolher-paciente]');
   if (pacienteEscolhido) {
     try {
-      await carregarEstado(pacienteEscolhido.dataset.escolherPaciente);
+      if (!await carregarEstado(pacienteEscolhido.dataset.escolherPaciente)) return;
       patientJourneyId = state.journeys[0]?.id; professionalJourneyId = patientJourneyId;
       showScreen('professional-history');
     } catch (erro) { showToast('Não foi possível consultar', erro.message); }
@@ -701,7 +714,15 @@ menuButton.addEventListener('click', () => {
 });
 document.querySelectorAll('.help-button').forEach((button) => button.addEventListener('click', () => showToast('Demonstração FLUXSUS', 'Entre com uma conta de demonstração. Para trocar de perfil, saia e acesse a outra conta.')));
 
-document.querySelector('#search-button').addEventListener('click', renderSearch);
+document.querySelector('#search-button').addEventListener('click', () => renderSearch());
+document.querySelector('#search-previous').addEventListener('click', () => renderSearch(paginaDaBusca - 1));
+document.querySelector('#search-next').addEventListener('click', () => renderSearch(paginaDaBusca + 1));
+document.querySelector('#patient-search').addEventListener('input', () => {
+  ultimaBusca += 1;
+  document.querySelector('#search-pages').hidden = true;
+  document.querySelector('#patient-results').replaceChildren();
+  document.querySelector('.results-wrap h2').textContent = 'Resultados da busca';
+});
 document.querySelector('#patient-search').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); renderSearch(); } });
 
 document.querySelector('.add-stage').addEventListener('click', () => {
@@ -840,7 +861,20 @@ referralForm.addEventListener('submit', async (evento) => {
   }
 });
 
-window.addEventListener('focus', atualizarDados);
+document.querySelector('#refresh-journey').addEventListener('click', async () => {
+  const situacao = document.querySelector('#refresh-status');
+  try {
+    if (await atualizarDados(true)) {
+      situacao.textContent = 'Dados atualizados';
+      showToast('Dados atualizados', 'A tela mostra os dados mais recentes do servidor.');
+    }
+  } catch (erro) {
+    situacao.textContent = 'Não foi possível atualizar';
+    showToast('Atualização indisponível', erro.message);
+  }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarDados(); });
+window.addEventListener('focus', () => atualizarDados());
 setInterval(atualizarDados, 8000);
 
 document.querySelector('#journey-start').value = Model.localDate(new Date());

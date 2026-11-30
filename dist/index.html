@@ -45,6 +45,8 @@
 <div class="header-right">
 <div class="top-actions">
 
+<button class="ghost-button" id="refresh-journey" type="button" title="Atualizar dados">Atualizar</button>
+<span id="refresh-status" role="status"></span>
 <button class="help-button">Ajuda</button>
 </div>
 <div aria-label="Perfil atual" class="header-profile">
@@ -190,14 +192,13 @@
 <p class="privacy-note">Busque por nome ou CNS. Os cadastros são sintéticos e ficam no PostgreSQL.</p>
 </div>
 <div class="results-wrap">
-<div class="section-heading"><div><span class="eyebrow">RESULTADOS</span><h2>1 paciente encontrado</h2></div></div>
-<button class="patient-result" data-screen="professional-history">
-<span class="avatar large">MC</span>
-<span class="patient-info"><strong>Maria da Conceição Costa</strong><small>CNS simulado · •••• 4821</small></span>
-<span class="patient-meta"><small>Data de nascimento</small><strong>14/03/1978</strong></span>
-<span class="patient-meta"><small>Jornadas ativas</small><strong>2</strong></span>
-<span class="result-arrow">→</span>
-</button>
+<div class="section-heading"><div><h2 role="status">Resultados da busca</h2></div></div>
+<div id="patient-results"></div>
+<div id="search-pages" class="modal-actions" hidden>
+<button type="button" class="ghost-button" id="search-previous">Anterior</button>
+<span id="search-page" aria-live="polite"></span>
+<button type="button" class="ghost-button" id="search-next">Próxima</button>
+</div>
 </div>
 </section>
 <section aria-labelledby="professional-history-title" class="screen professional-screen" id="professional-history">
