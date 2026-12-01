@@ -37,6 +37,7 @@ async function prepararBanco(banco) {
     const existentes = await conexao.query('SELECT id FROM pacientes LIMIT 1');
     if (!existentes.rowCount) await criarDadosIniciais(conexao);
     await garantirContaSecretariado(conexao);
+    await garantirContaGestor(conexao);
   });
 }
 
@@ -50,6 +51,17 @@ async function garantirContaSecretariado(conexao) {
   await conexao.query(
     'INSERT INTO usuarios (id,email,nome,perfil,paciente_id,sal,senha_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
     ['US-003', email, 'João Lima', 'secretariado', null, sal, resumo]
+  );
+}
+
+async function garantirContaGestor(conexao) {
+  const existente = await conexao.query('SELECT id FROM usuarios WHERE email=$1', ['gestor@fluxsus.demo']);
+  if (existente.rowCount) return;
+  const sal = randomBytes(16).toString('hex');
+  const resumo = scryptSync('123456', sal, 64).toString('hex');
+  await conexao.query(
+    'INSERT INTO usuarios (id,email,nome,perfil,sal,senha_hash) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
+    ['US-004', 'gestor@fluxsus.demo', 'Ana Souza', 'gestor', sal, resumo]
   );
 }
 

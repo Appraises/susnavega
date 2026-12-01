@@ -91,4 +91,10 @@ async function consultarEstado(conexao, usuario, pacienteId) {
   };
 }
 
-module.exports = { buscarPacientes, consultarEstado };
+async function consultarIndicadores(conexao, usuario) {
+  permitir(usuario, 'gestor');
+  const jornadas = await conexao.query('SELECT situacao, COUNT(*)::int AS quantidade FROM jornadas GROUP BY situacao ORDER BY situacao');
+  return { jornadas: jornadas.rows };
+}
+
+module.exports = { buscarPacientes, consultarEstado, consultarIndicadores };

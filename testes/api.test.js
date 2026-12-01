@@ -284,10 +284,7 @@ test('avisos: encaminhamento chega ao paciente, profissional e outro membro do S
   assert.equal((await outroPaciente(`/api/avisos/${avisoPaciente.id}/ler`, 'POST', {})).codigo, 404);
 });
 
-test('RF013: encaminhamentos ficam restritos ao Secretariado e outras operações seguem fora do P3', async () => {
-  for (const [caminho, metodo] of [
-    ['/api/indicadores', 'GET']
-  ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 404);
+test('RF013: encaminhamentos ficam restritos ao Secretariado', async () => {
   for (const [caminho, metodo] of [
     ['/api/encaminhamentos', 'GET'], ['/api/encaminhamentos', 'POST'],
     ['/api/encaminhamentos/opcoes', 'GET']
@@ -308,11 +305,12 @@ test('RF007: sessão expirada não permite consultar dados', async () => {
   assert.equal((await fetch(endereco + '/api/estado', { headers: { Cookie: cookie } })).status, 401);
 });
 
-test('recorte P3: um perfil reservado ao P4 não recebe sessão mesmo com senha correta', async () => {
-  await banco.query("INSERT INTO usuarios SELECT 'US-P4','gestor@fluxsus.demo','Gestor sintético','gestor',NULL,sal,senha_hash FROM usuarios WHERE id='US-002'");
-  const cliente = criarCliente();
-  assert.equal((await cliente('/api/entrar', 'POST', { email: 'gestor@fluxsus.demo', senha: '123456' })).codigo, 403);
-  assert.equal((await banco.query("SELECT COUNT(*) FROM sessoes WHERE usuario_id='US-P4'")).rows[0].count, '0');
+test('RN04: gestor acessa apenas indicadores agregados', async () => {
+  const gestor = await acessar('gestor');
+  assert.equal((await gestor('/api/indicadores')).codigo, 200);
+  assert.equal((await profissional('/api/indicadores')).codigo, 403);
+  assert.equal((await gestor('/api/estado')).codigo, 403);
+  assert.equal((await gestor('/api/jornadas', 'POST', {})).codigo, 403);
 });
 
 test('persistência: jornadas e sessões continuam disponíveis após reiniciar a API e suas conexões', async () => {
