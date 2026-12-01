@@ -10,4 +10,20 @@ async function notificar(conexao, jornada, evento, detalhes) {
   }
 }
 
-module.exports = { notificar };
+async function listarAvisos(conexao, usuario) {
+  const consulta = await conexao.query(
+    `SELECT dados, lida_em FROM notificacoes WHERE usuario_id=$1 ORDER BY dados->>'at' DESC, id LIMIT 100`,
+    [usuario.id]
+  );
+  return consulta.rows.map((linha) => ({ ...linha.dados, readAt: linha.lida_em }));
+}
+
+async function marcarAvisoComoLido(conexao, usuario, id) {
+  const consulta = await conexao.query(
+    'UPDATE notificacoes SET lida_em=COALESCE(lida_em,$1) WHERE id=$2 AND usuario_id=$3 RETURNING lida_em',
+    [new Date().toISOString(), id, usuario.id]
+  );
+  return consulta.rows[0];
+}
+
+module.exports = { notificar, listarAvisos, marcarAvisoComoLido };

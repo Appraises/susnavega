@@ -224,7 +224,6 @@ test('RF010/RF011: paciente vê motivo, ação, responsável, resolução e pró
 test('RF013: encaminhamentos ficam restritos ao Secretariado e outras operações seguem fora do P3', async () => {
   for (const [caminho, metodo] of [
     ['/api/indicadores', 'GET'], ['/api/resultados', 'POST'],
-    ['/api/avisos/inexistente/ler', 'POST'],
     ['/api/jornadas/inexistente/etapas/inexistente/reuso', 'POST']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 404);
   for (const [caminho, metodo] of [
