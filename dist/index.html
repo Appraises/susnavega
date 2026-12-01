@@ -74,6 +74,7 @@
 <button class="nav-item" data-screen="professional-history">Histórico</button>
 <button class="nav-item" data-screen="professional-create">Criar jornada</button>
 <button class="nav-item" data-screen="professional-manage">Gerenciar jornada</button>
+<button class="nav-item" data-screen="professional-import">Resultados</button>
 </nav>
 <nav aria-label="Telas do Secretariado" class="header-nav secretariat-nav hidden">
 <button class="nav-item active" data-screen="secretariat-referrals">Encaminhamentos</button>
@@ -209,6 +210,7 @@
 </div>
 </div>
 </section>
+<section id="professional-import" class="screen professional-screen" aria-labelledby="import-title"><div class="page-heading"><div><span class="eyebrow teal">DADOS SINTÉTICOS · RF006</span><h1 id="import-title">Resultados sintéticos</h1><p>Importação pelo servidor de um recorte de Bundle FHIR R4. Sem conexão com sistemas hospitalares.</p></div></div><article class="flow-evidence"><h2>Receber resultado de demonstração</h2><p id="import-patient"></p><p>O exemplo usa Patient e Observation do paciente que está aberto na área profissional. Somente os campos usados nesta demonstração são conferidos; não há validação completa do padrão FHIR.</p><form id="import-form"><button type="button" class="ghost-button" id="load-fhir-example">Carregar exemplo sintético</button><label style="display:block;margin:20px 0">Conteúdo JSON<textarea id="import-json" rows="12" required style="display:block;width:100%;margin-top:12px;padding:15px;font:14px monospace;border:1px solid #a6bfca;border-radius:10px"></textarea></label><button class="primary-button" type="submit">Validar campos e importar</button><p id="import-message" role="status"></p></form><div id="import-results"></div><p>Importar um resultado não o associa a uma jornada. A associação exige consulta e confirmação do profissional na gestão da jornada.</p></article></section>
 <section aria-labelledby="professional-history-title" class="screen professional-screen" id="professional-history">
 <div class="breadcrumb"><button data-screen="professional-search">← Busca</button><span>/</span><span>Maria da Conceição Costa</span></div>
 <div class="patient-header">

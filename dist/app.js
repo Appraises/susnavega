@@ -18,7 +18,7 @@ let toastTimer;
 let focusBeforeModal;
 let showCompleted = false;
 const PATIENT_SCREENS = new Set(['patient-home', 'patient-journey']);
-const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage']);
+const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage', 'professional-import']);
 const SECRETARIAT_SCREENS = new Set(['secretariat-referrals']);
 let session = null;
 let state = estadoVazio();
@@ -440,6 +440,7 @@ function renderAll() {
   renderProfessionalHistory();
   renderProfessionalManage();
   renderCreateSummary();
+  document.querySelector('#import-patient').textContent = 'Paciente selecionado: ' + state.patient.name + ' · ' + state.patient.id;
 }
 
 function renumberStages() {
@@ -634,6 +635,9 @@ document.addEventListener('click', async (event) => {
     try {
       if (!await carregarEstado(pacienteEscolhido.dataset.escolherPaciente)) return;
       patientJourneyId = state.journeys[0]?.id; professionalJourneyId = patientJourneyId;
+      document.querySelector('#import-form').reset();
+      document.querySelector('#import-message').textContent = '';
+      document.querySelector('#import-results').replaceChildren();
       showScreen('professional-history');
     } catch (erro) { showToast('Não foi possível consultar', erro.message); }
     return;
@@ -993,4 +997,19 @@ notificationPanel.addEventListener('click', async (evento) => {
   } finally {
     botao.disabled = false;
   }
+});
+
+document.querySelector('#load-fhir-example').addEventListener('click', () => {
+  document.querySelector('#import-json').value = JSON.stringify({resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:state.patient.id}},{resource:{resourceType:'Observation',id:'RES-' + crypto.randomUUID(),status:'final',subject:{reference:'Patient/' + state.patient.id},code:{text:'Exame A (sintético)'},effectiveDateTime:'2026-11-01',valueString:'Documento sintético para demonstração acadêmica. Sem interpretação clínica.'}}]},null,2);
+});
+document.querySelector('#import-form').addEventListener('submit', async (evento) => {
+  evento.preventDefault();
+  if (session?.role !== 'professional' || !state.patient.id) return;
+  const mensagem = document.querySelector('#import-message');
+  try {
+    const bundle = JSON.parse(document.querySelector('#import-json').value);
+    const resultado = await salvarAlteracao('/resultados', 'POST', { bundle, pacienteId: state.patient.id });
+    mensagem.textContent = 'Resultado importado. A associação à jornada exige confirmação do profissional.';
+    document.querySelector('#import-results').innerHTML = `<div class="reuse-confirmed"><strong>${escaparHtml(resultado.id)} · ${escaparHtml(resultado.type)}</strong><p>${escaparHtml(resultado.content)}</p></div>`;
+  } catch (erro) { mensagem.textContent = erro.message; }
 });
