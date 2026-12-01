@@ -125,7 +125,7 @@ function renderPatientHome() {
   section.querySelector('.count-pill').textContent = `${visible.length} ${visible.length === 1 ? 'jornada' : 'jornadas'}`;
   section.querySelector('.journey-grid').innerHTML = visible.length ? visible.map((journey) => {
     const info = progress(journey);
-    const next = Model.nextStep(journey);
+    const next = journey.nextStep || Model.nextStep(journey);
     const symbol = journeySymbol(journey);
     return `<article class="journey-card featured" role="button" tabindex="0" data-screen="patient-journey" data-journey-id="${escaparHtml(journey.id)}" aria-label="Abrir ${escaparHtml(journey.title)}">
       <div class="card-top">${statusPill(Model.journeyStatus(journey))}<span class="card-code">${escaparHtml(journey.id)}</span></div>
@@ -142,7 +142,7 @@ function renderPatientHome() {
   const attention = section.querySelector('.attention-card');
   const button = attention.querySelector('button');
   if (target) {
-    const next = Model.nextStep(target);
+    const next = target.nextStep || Model.nextStep(target);
     const hasPending = next.kind === 'pending';
     const patientAction = hasPending && next.owner === 'Paciente';
     attention.classList.toggle('is-calm', !hasPending);
@@ -234,6 +234,7 @@ function renderPatientJourney() {
       </button>`;
     }).join('')}`;
   renderPatientDetail(journey);
+  renderDisponibilidade('#patient-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#patient-referrals', journey.id);
 }
 
@@ -408,6 +409,7 @@ function renderProfessionalManage() {
   screen.querySelector('.situation-history').innerHTML = situationEvent
     ? `<strong>Última alteração: ${escaparHtml(situationEvent.from)} → ${escaparHtml(situationEvent.to)}</strong><small>Motivo: ${escaparHtml(situationEvent.reason)}</small><small>${escaparHtml(situationEvent.actor)} · ${escaparHtml(dataDoEvento(situationEvent.at))}</small>`
     : '<small>Nenhuma mudança de situação registrada nesta jornada.</small>';
+  renderDisponibilidade('#professional-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#professional-referrals', journey.id);
 }
 
@@ -443,6 +445,7 @@ function renumberStages() {
     row.querySelector('.stage-owner').setAttribute('aria-label', `Responsável pela etapa ${index + 1}`);
     row.querySelector('.move-stage').disabled = index === rows.length - 1;
   });
+  atualizarPreRequisitos();
   renderCreateSummary();
 }
 
@@ -751,7 +754,7 @@ createForm.addEventListener('submit', async (evento) => {
     const linhas = [...createForm.querySelectorAll('.stage-row')];
     const etapas = linhas.map((linha, indice) => ({
       nome: linha.querySelector('.stage-name').value, responsavel: linha.querySelector('.stage-owner').value,
-      preRequisitos: indice ? [indice - 1] : []
+      preRequisitos: [...linha.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
     }));
     const criada = await salvarAlteracao('/jornadas', 'POST', {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
@@ -874,9 +877,60 @@ document.querySelector('#refresh-journey').addEventListener('click', async () =>
   }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarDados(); });
+document.querySelector('.form-summary').insertAdjacentHTML('beforeend', '<div class="info-box"><strong>Cenário sintético</strong><p>Cria uma jornada de exemplo com dois exames independentes e consulta condicionada aos dois.</p><button class="ghost-button" type="button" id="parallel-example">Criar exemplo com etapas paralelas</button></div>');
+document.querySelector('#parallel-example').addEventListener('click', async () => {
+  if (session?.role !== 'professional') return;
+  try {
+    const criada = await salvarAlteracao('/jornadas', 'POST', {
+      pacienteId: state.patient.id, titulo: 'Avaliação com etapas paralelas', tipo: 'Demonstração sintética',
+      objetivo: 'Demonstrar duas etapas independentes antes da consulta.',
+      unidade: 'Hospital Universitário', inicio: Model.localDate(new Date()),
+      etapas: [
+        { nome: 'Triagem inicial', responsavel: 'Equipe hospitalar', preRequisitos: [] },
+        { nome: 'Exame A', responsavel: 'Setor de exames', preRequisitos: [0] },
+        { nome: 'Exame B', responsavel: 'Laboratório', preRequisitos: [0] },
+        { nome: 'Consulta de avaliação', responsavel: 'Profissional de Saúde', preRequisitos: [1, 2] }
+      ]
+    });
+    professionalJourneyId = criada.id; professionalStageId = null; showScreen('professional-manage');
+    showToast('Exemplo criado', 'Inicie e conclua a triagem para liberar os dois exames.');
+  } catch (erro) { showToast('Não foi possível criar', erro.message); }
+});
+
 window.addEventListener('focus', () => atualizarDados());
 setInterval(atualizarDados, 8000);
 
 document.querySelector('#journey-start').value = Model.localDate(new Date());
 renumberStages();
 iniciarAplicacao();
+
+function atualizarPreRequisitos() {
+  const linhas = [...document.querySelectorAll('.stage-row')];
+  linhas.forEach((linha) => { linha.dataset.chave ||= crypto.randomUUID(); });
+  linhas.forEach((linha, indice) => {
+    let seletor = linha.querySelector('.pre-requisitos');
+    const escolhas = seletor ? [...seletor.selectedOptions].map((opcao) => opcao.value) : indice ? [linhas[indice - 1].dataset.chave] : [];
+    if (!seletor) {
+      const rotulo = document.createElement('label');
+      rotulo.className = 'dependencias-etapa';
+      rotulo.innerHTML = 'Pré-requisitos <small>Sem seleção: etapa independente. Use Ctrl para selecionar mais de uma.</small><select class="pre-requisitos" multiple></select>';
+      linha.append(rotulo); seletor = rotulo.querySelector('select');
+    }
+    seletor.setAttribute('aria-label', 'Pré-requisitos da etapa ' + (indice + 1));
+    seletor.innerHTML = linhas.filter((outra) => outra !== linha).map((outra) => `<option value="${escaparHtml(outra.dataset.chave)}" ${escolhas.includes(outra.dataset.chave) ? 'selected' : ''}>${escaparHtml(outra.querySelector('.stage-name').value || 'Etapa ' + (linhas.indexOf(outra) + 1))}</option>`).join('');
+  });
+}
+createForm.addEventListener('change', (evento) => { if (evento.target.classList.contains('stage-name')) atualizarPreRequisitos(); });
+
+function renderDisponibilidade(seletor, jornada) {
+  const painel = document.querySelector(seletor);
+  const disponibilidade = jornada.stageAvailability || {};
+  const proximas = jornada.stages.filter((etapa) => etapa.status !== 'Concluído');
+  painel.hidden = !proximas.length || ['Suspensa', 'Concluída'].includes(jornada.situacao);
+  painel.innerHTML = `<h2>Próximas etapas</h2><ul>${proximas.map((etapa) => {
+    const situacao = disponibilidade[etapa.id];
+    const dependencias = (situacao?.missing || []).map((id) => jornada.stages.find((item) => item.id === id)?.title || id);
+    const resumo = situacao?.available ? 'Disponível' : situacao?.blocked ? 'Bloqueada por pendência' : 'Aguarda ' + dependencias.join(', ');
+    return `<li><strong>${escaparHtml(etapa.title)}</strong> · ${escaparHtml(resumo)}</li>`;
+  }).join('')}</ul>`;
+}
