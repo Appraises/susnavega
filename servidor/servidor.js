@@ -4,7 +4,8 @@ const express = require('express');
 const { join } = require('node:path');
 const { criarConexao, prepararBanco, transacao } = require('./banco.js');
 const { entrar, sair, identificarUsuario, cookieSessao, usuarioParaTela } = require('./autenticacao.js');
-const { exigir } = require('./validacao.js');
+const { exigir, permitir } = require('./validacao.js');
+const { listarAvisos, marcarAvisoComoLido } = require('./avisos.js');
 const { consultarEstado, buscarPacientes } = require('./consultas.js');
 const { criarJornada, atualizarEtapa, alterarSituacao } = require('./jornadas.js');
 const { listarEncaminhamentos, listarOpcoes, salvarEncaminhamento } = require('./encaminhamentos.js');
@@ -89,6 +90,16 @@ function criarAplicacao(banco, opcoes = {}) {
   aplicacao.post('/api/jornadas/:jornada/situacao', async (requisicao, resposta) => {
     const id = await transacao(banco, (conexao) => alterarSituacao(conexao, requisicao.usuario, requisicao.params.jornada, requisicao.body || {}));
     resposta.json({ id });
+  });
+  aplicacao.get('/api/avisos', async (requisicao, resposta) => {
+    permitir(requisicao.usuario, 'paciente', 'profissional', 'secretariado');
+    resposta.json(await listarAvisos(banco, requisicao.usuario));
+  });
+  aplicacao.post('/api/avisos/:id/ler', async (requisicao, resposta) => {
+    permitir(requisicao.usuario, 'paciente', 'profissional', 'secretariado');
+    const aviso = await marcarAvisoComoLido(banco, requisicao.usuario, requisicao.params.id);
+    exigir(aviso, 'Aviso não encontrado.', 404);
+    resposta.json({ lidoEm: aviso.lida_em });
   });
   aplicacao.use('/api', (requisicao, resposta) => resposta.status(404).json({ mensagem: 'Operação não encontrada.' }));
   aplicacao.use(express.static(join(__dirname, '../dist'), { dotfiles: 'deny', index: 'index.html' }));

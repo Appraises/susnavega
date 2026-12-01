@@ -39,3 +39,9 @@ CREATE INDEX IF NOT EXISTS encaminhamentos_jornada ON encaminhamentos(jornada_id
 CREATE TABLE IF NOT EXISTS historico (
   id TEXT PRIMARY KEY, jornada_id TEXT REFERENCES jornadas(id), dados JSONB NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS notificacoes (
+  id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL REFERENCES usuarios(id),
+  evento_id TEXT NOT NULL REFERENCES historico(id), dados JSONB NOT NULL,
+  lida_em TEXT, UNIQUE(usuario_id, evento_id)
+);
