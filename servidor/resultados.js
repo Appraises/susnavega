@@ -1,7 +1,7 @@
 'use strict';
 
 const { exigir, texto, dataValida, permitir } = require('./validacao.js');
-const { registrarEvento } = require('./jornadas.js');
+const { registrarEvento, carregarJornada, conferirVersao, exigirJornadaAberta, salvarEtapas } = require('./jornadas.js');
 
 async function importarResultado(conexao, usuario, dados) {
   permitir(usuario, 'profissional');
@@ -28,4 +28,22 @@ async function importarResultado(conexao, usuario, dados) {
   return resultado;
 }
 
-module.exports = { importarResultado };
+async function confirmarReuso(conexao, usuario, jornadaId, etapaId, dados) {
+  permitir(usuario, 'profissional');
+  const jornada = await carregarJornada(conexao, jornadaId, true);
+  conferirVersao(jornada, dados.versao);
+  exigirJornadaAberta(jornada);
+  const etapa = jornada.etapas.find((item) => item.id === etapaId);
+  exigir(etapa, 'Etapa não encontrada.', 404);
+  const consulta = await conexao.query('SELECT * FROM resultados WHERE id = $1', [dados.resultadoId]);
+  const resultado = consulta.rows[0];
+  exigir(resultado && resultado.paciente_id === jornada.paciente_id, 'O resultado deve ser do mesmo paciente da jornada.');
+  exigir(dados.confirmado === true, 'Confirme a avaliação dos dados do resultado.');
+  const motivo = texto(dados.motivo, 'justificativa da associação');
+  const vinculo = { resultId: resultado.id, patientId: jornada.paciente_id, journeyId: jornadaId, stageId: etapaId, type: resultado.dados.type, date: resultado.dados.date, origin: resultado.dados.origin, reason: motivo, actor: usuario.nome, at: new Date().toISOString() };
+  const inserido = await conexao.query('INSERT INTO reusos VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING etapa_id', [etapaId, resultado.id, vinculo]);
+  exigir(inserido.rowCount, 'Este resultado já foi associado à etapa.', 409);
+  return salvarEtapas(conexao, jornada, usuario, `Reúso confirmado · ${resultado.id}`, { type: 'result-reuse', stageId: etapaId, resultId: resultado.id, reason: motivo });
+}
+
+module.exports = { importarResultado, confirmarReuso };
