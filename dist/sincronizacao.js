@@ -52,6 +52,7 @@ async function salvarAlteracao(caminho, metodo, dados) {
       await carregarEstado();
       closeModal(); closeSituationModal();
       closeReferralModal();
+      document.querySelector('#reuse-dialog').close();
       renderAll();
     }
     if (erro.codigo === 401) { session = null; state = estadoVazio(); showLogin(); }

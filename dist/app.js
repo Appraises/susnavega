@@ -18,7 +18,7 @@ let toastTimer;
 let focusBeforeModal;
 let showCompleted = false;
 const PATIENT_SCREENS = new Set(['patient-home', 'patient-journey']);
-const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage']);
+const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage', 'professional-import']);
 const SECRETARIAT_SCREENS = new Set(['secretariat-referrals']);
 let session = null;
 let state = estadoVazio();
@@ -413,6 +413,7 @@ function renderProfessionalManage() {
   screen.querySelector('.situation-history').innerHTML = situationEvent
     ? `<strong>Última alteração: ${escaparHtml(situationEvent.from)} → ${escaparHtml(situationEvent.to)}</strong><small>Motivo: ${escaparHtml(situationEvent.reason)}</small><small>${escaparHtml(situationEvent.actor)} · ${escaparHtml(dataDoEvento(situationEvent.at))}</small>`
     : '<small>Nenhuma mudança de situação registrada nesta jornada.</small>';
+  renderReuso(journey);
   renderDisponibilidade('#professional-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#professional-referrals', journey.id);
 }
@@ -440,6 +441,7 @@ function renderAll() {
   renderProfessionalHistory();
   renderProfessionalManage();
   renderCreateSummary();
+  document.querySelector('#import-patient').textContent = 'Paciente selecionado: ' + state.patient.name + ' · ' + state.patient.id;
 }
 
 function renumberStages() {
@@ -634,6 +636,9 @@ document.addEventListener('click', async (event) => {
     try {
       if (!await carregarEstado(pacienteEscolhido.dataset.escolherPaciente)) return;
       patientJourneyId = state.journeys[0]?.id; professionalJourneyId = patientJourneyId;
+      document.querySelector('#import-form').reset();
+      document.querySelector('#import-message').textContent = '';
+      document.querySelector('#import-results').replaceChildren();
       showScreen('professional-history');
     } catch (erro) { showToast('Não foi possível consultar', erro.message); }
     return;
@@ -994,3 +999,69 @@ notificationPanel.addEventListener('click', async (evento) => {
     botao.disabled = false;
   }
 });
+
+document.querySelector('#load-fhir-example').addEventListener('click', () => {
+  document.querySelector('#import-json').value = JSON.stringify({resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:state.patient.id}},{resource:{resourceType:'Observation',id:'RES-' + crypto.randomUUID(),status:'final',subject:{reference:'Patient/' + state.patient.id},code:{text:'Exame A (sintético)'},effectiveDateTime:'2026-11-01',valueString:'Documento sintético para demonstração acadêmica. Sem interpretação clínica.'}}]},null,2);
+});
+document.querySelector('#import-form').addEventListener('submit', async (evento) => {
+  evento.preventDefault();
+  if (session?.role !== 'professional' || !state.patient.id) return;
+  const mensagem = document.querySelector('#import-message');
+  try {
+    const bundle = JSON.parse(document.querySelector('#import-json').value);
+    const resultado = await salvarAlteracao('/resultados', 'POST', { bundle, pacienteId: state.patient.id });
+    mensagem.textContent = 'Resultado importado. A associação à jornada exige confirmação do profissional.';
+    document.querySelector('#import-results').innerHTML = `<div class="reuse-confirmed"><strong>${escaparHtml(resultado.id)} · ${escaparHtml(resultado.type)}</strong><p>${escaparHtml(resultado.content)}</p></div>`;
+  } catch (erro) { mensagem.textContent = erro.message; }
+});
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('#open-reuse') || session?.role !== 'professional') return;
+  const journey = selectedJourney(professionalJourneyId);
+  const dialog = document.querySelector('#reuse-dialog');
+  versaoEdicao = journey.versao;
+  dialog.querySelector('h2 + p').textContent = state.patient.name + ' · ' + state.patient.id;
+  const etapa = journey?.stages.find((item) => item.id === professionalStageId);
+  if (!etapa) return;
+  document.querySelector('#reuse-destination').textContent = etapa.title;
+  document.querySelector('#reuse-reason').value = '';
+  document.querySelector('#reuse-error').textContent = '';
+  document.querySelector('#reuse-reviewed').checked = false;
+  fillReuseResults();
+  dialog.showModal();
+});
+document.querySelector('#reuse-cancel').addEventListener('click', () => document.querySelector('#reuse-dialog').close());
+document.querySelector('#reuse-form').addEventListener('submit', async (evento) => {
+  evento.preventDefault();
+  try {
+    await salvarAlteracao(`/jornadas/${professionalJourneyId}/etapas/${professionalStageId}/reuso`, 'POST', {
+      versao: versaoEdicao, resultadoId: selectedReuseResult()?.id,
+      motivo: document.querySelector('#reuse-reason').value, confirmado: document.querySelector('#reuse-reviewed').checked
+    });
+    document.querySelector('#reuse-dialog').close();
+    showToast('Reúso confirmado', 'Associação registrada sem alterar o resultado original ou concluir a etapa.');
+  } catch (erro) { document.querySelector('#reuse-error').textContent = erro.message; }
+});
+
+function reuseResults() { return state.results || []; }
+
+
+function selectedReuseResult() { return reuseResults().find((r) => r.id === document.querySelector('#reuse-result').value); }
+function showReuseResult() {
+  const result = selectedReuseResult();
+  document.querySelector('#reuse-reviewed').checked = false;
+  document.querySelector('#reuse-result-data').innerHTML = result ? `<strong>${escaparHtml(result.id)} · ${escaparHtml(result.type)}</strong><p>Data: ${escaparHtml(dataPorExtenso(result.date))} · Origem: ${escaparHtml(result.origin)}</p><p>${escaparHtml(result.content)}</p>` : '<p>Não há resultado deste paciente.</p>';
+}
+function fillReuseResults() {
+  document.querySelector('#reuse-result').innerHTML = reuseResults().map((r) => `<option value="${escaparHtml(r.id)}">${escaparHtml(r.id)} · ${escaparHtml(r.type)}</option>`).join('');
+  showReuseResult();
+}
+document.querySelector('#reuse-result').addEventListener('change', showReuseResult);
+
+function renderReuso(jornada) {
+  const registros = jornada.stages.flatMap((etapa) => etapa.reusedResults || []);
+  const bloqueada = ['Suspensa', 'Concluída'].includes(jornada.situacao);
+  document.querySelector('#professional-reuse').innerHTML = `<h2>Reúso de resultados</h2>
+    ${registros.length ? `<ul>${registros.map((item) => `<li><strong>${escaparHtml(item.type)}</strong> · ${escaparHtml(item.origin)}<br>${escaparHtml(item.reason)} · ${escaparHtml(item.actor)} · ${escaparHtml(dataDoEvento(item.at))}</li>`).join('')}</ul>` : '<p>Nenhum resultado associado.</p>'}
+    <button class="ghost-button" type="button" id="open-reuse" ${bloqueada || !state.results?.length ? 'disabled' : ''}>Avaliar resultado para reúso</button>`;
+}

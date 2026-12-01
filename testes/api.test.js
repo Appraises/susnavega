@@ -286,15 +286,14 @@ test('avisos: encaminhamento chega ao paciente, profissional e outro membro do S
 
 test('RF013: encaminhamentos ficam restritos ao Secretariado e outras operações seguem fora do P3', async () => {
   for (const [caminho, metodo] of [
-    ['/api/indicadores', 'GET'], ['/api/resultados', 'POST'],
-    ['/api/jornadas/inexistente/etapas/inexistente/reuso', 'POST']
+    ['/api/indicadores', 'GET']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 404);
   for (const [caminho, metodo] of [
     ['/api/encaminhamentos', 'GET'], ['/api/encaminhamentos', 'POST'],
     ['/api/encaminhamentos/opcoes', 'GET']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 403);
   const tabelas = await banco.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename', [esquema]);
-  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'sessoes', 'usuarios']);
+  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'resultados', 'reusos', 'sessoes', 'usuarios']);
 });
 
 test('RF007: sessão expirada não permite consultar dados', async () => {

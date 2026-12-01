@@ -45,3 +45,12 @@ CREATE TABLE IF NOT EXISTS notificacoes (
   evento_id TEXT NOT NULL REFERENCES historico(id), dados JSONB NOT NULL,
   lida_em TEXT, UNIQUE(usuario_id, evento_id)
 );
+
+CREATE TABLE IF NOT EXISTS resultados (
+  id TEXT PRIMARY KEY, paciente_id TEXT NOT NULL REFERENCES pacientes(id), dados JSONB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reusos (
+  etapa_id TEXT NOT NULL REFERENCES etapas(id), resultado_id TEXT NOT NULL REFERENCES resultados(id),
+  dados JSONB NOT NULL, PRIMARY KEY(etapa_id, resultado_id)
+);

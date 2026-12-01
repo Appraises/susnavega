@@ -40,12 +40,19 @@ async function consultarEstado(conexao, usuario, pacienteId) {
      ORDER BY en.atualizado_em DESC, en.id`,
     [pacienteId]
   );
+  const resultados = usuario.perfil === 'profissional' ? await conexao.query('SELECT dados FROM resultados WHERE paciente_id=$1 ORDER BY id', [pacienteId]) : { rows: [] };
+  const reusos = usuario.perfil === 'profissional' ? await conexao.query(
+    'SELECT r.etapa_id,r.dados FROM reusos r JOIN etapas e ON e.id=r.etapa_id JOIN jornadas j ON j.id=e.jornada_id WHERE j.paciente_id=$1', [pacienteId]
+  ) : { rows: [] };
   const jornadas = consulta.rows.map((registro) => ({
     id: registro.id, patientId: registro.paciente_id, title: registro.titulo, type: registro.tipo,
     unit: registro.unidade, startDate: registro.inicio, objective: registro.objetivo, updatedAt: registro.atualizada_em,
     situation: { Planejada: 'Aguardando', Ativa: 'Em andamento', Suspensa: 'Suspensa', Concluída: 'Concluída' }[registro.situacao],
     situacao: registro.situacao, versao: registro.versao,
-    stages: etapas.rows.filter((etapa) => etapa.jornada_id === registro.id).map((etapa) => etapa.dados)
+    stages: etapas.rows.filter((etapa) => etapa.jornada_id === registro.id).map((etapa) => {
+      const vinculos = reusos.rows.filter((item) => item.etapa_id === etapa.id).map((item) => item.dados);
+      return vinculos.length ? { ...etapa.dados, reusedResults: vinculos } : etapa.dados;
+    })
   }));
   const historico = await conexao.query('SELECT h.dados FROM historico h JOIN jornadas j ON j.id=h.jornada_id WHERE j.paciente_id=$1 ORDER BY h.dados->>\'at\' DESC LIMIT 100', [pacienteId]);
   return {
@@ -56,7 +63,8 @@ async function consultarEstado(conexao, usuario, pacienteId) {
       nextStep: modelo.nextStep(jornada),
       stageAvailability: Object.fromEntries(jornada.stages.map((etapa) => [etapa.id, modelo.stageAvailability(jornada, etapa)]))
     })),
-    events: historico.rows.map((linha) => linha.dados),
+    events: historico.rows.map((linha) => linha.dados).filter((evento) => usuario.perfil === 'profissional' || evento.type !== 'result-reuse'),
+    ...(usuario.perfil === 'profissional' ? { results: resultados.rows.map((linha) => linha.dados) } : {}),
     referrals: encaminhamentos.rows.map((registro) => {
       const etapa = etapas.rows.find((linha) => linha.id === registro.etapa_id);
       const pendencia = (etapa?.dados.pending || []).find((item) => item.id === `REF-${registro.id}` && item.status === 'Aberta');

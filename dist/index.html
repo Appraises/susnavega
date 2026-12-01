@@ -74,6 +74,7 @@
 <button class="nav-item" data-screen="professional-history">Histórico</button>
 <button class="nav-item" data-screen="professional-create">Criar jornada</button>
 <button class="nav-item" data-screen="professional-manage">Gerenciar jornada</button>
+<button class="nav-item" data-screen="professional-import">Resultados</button>
 </nav>
 <nav aria-label="Telas do Secretariado" class="header-nav secretariat-nav hidden">
 <button class="nav-item active" data-screen="secretariat-referrals">Encaminhamentos</button>
@@ -209,6 +210,7 @@
 </div>
 </div>
 </section>
+<section id="professional-import" class="screen professional-screen" aria-labelledby="import-title"><div class="page-heading"><div><span class="eyebrow teal">DADOS SINTÉTICOS · RF006</span><h1 id="import-title">Resultados sintéticos</h1><p>Importação pelo servidor de um recorte de Bundle FHIR R4. Sem conexão com sistemas hospitalares.</p></div></div><article class="flow-evidence"><h2>Receber resultado de demonstração</h2><p id="import-patient"></p><p>O exemplo usa Patient e Observation do paciente que está aberto na área profissional. Somente os campos usados nesta demonstração são conferidos; não há validação completa do padrão FHIR.</p><form id="import-form"><button type="button" class="ghost-button" id="load-fhir-example">Carregar exemplo sintético</button><label style="display:block;margin:20px 0">Conteúdo JSON<textarea id="import-json" rows="12" required style="display:block;width:100%;margin-top:12px;padding:15px;font:14px monospace;border:1px solid #a6bfca;border-radius:10px"></textarea></label><button class="primary-button" type="submit">Validar campos e importar</button><p id="import-message" role="status"></p></form><div id="import-results"></div><p>Importar um resultado não o associa a uma jornada. A associação exige consulta e confirmação do profissional na gestão da jornada.</p></article></section>
 <section aria-labelledby="professional-history-title" class="screen professional-screen" id="professional-history">
 <div class="breadcrumb"><button data-screen="professional-search">← Busca</button><span>/</span><span>Maria da Conceição Costa</span></div>
 <div class="patient-header">
@@ -268,6 +270,7 @@
 <aside class="manage-aside"><div class="manage-info"><span class="eyebrow teal">ETAPA SELECIONADA</span><h2>Eletrocardiograma</h2><dl><div><dt>Responsável</dt><dd>Setor de Cardiologia</dd></div><div><dt>Data</dt><dd>24 set. · 09:30</dd></div><div><dt>Estado</dt><dd><span class="status-pill scheduled">Agendado</span></dd></div></dl></div><div class="open-pending"><div><span>!</span><strong>Pendência aberta</strong></div><p>Paciente deve levar documento com foto.</p><small>Responsável: paciente</small></div><div class="situation-card"><span class="eyebrow teal">SITUAÇÃO DA JORNADA</span><h2>Em andamento</h2><p>As alterações de situação registram motivo, data, horário e profissional.</p><div class="situation-history"></div></div><div class="audit-note"><span>✓</span><p>Alterações registradas no servidor, com autoria, data e horário.</p></div></aside>
 </div>
 <section class="journey-referrals" id="professional-referrals-availability" aria-label="Próximas etapas"></section>
+<section id="professional-reuse" class="journey-referrals" aria-label="Reúso de resultados"></section>
 <section aria-labelledby="professional-referrals-title" class="journey-referrals" id="professional-referrals" hidden>
 <div class="section-heading"><div><span class="eyebrow teal">ENCAMINHAMENTOS</span><h2 id="professional-referrals-title">Encaminhamentos da jornada</h2><p>Atualizações administrativas vinculadas a esta jornada.</p></div></div>
 <div class="referral-list" data-journey-referrals></div>
@@ -328,6 +331,12 @@
 </div>
 
 
+<dialog id="reuse-dialog" class="reuse-dialog" aria-labelledby="reuse-title">
+      <h2 id="reuse-title">Avaliar e confirmar reúso</h2><p></p>
+      <label style="display:block">Resultado disponível<select id="reuse-result" style="display:block;width:100%;padding:10px;margin:10px 0"></select></label><div class="info-box" id="reuse-result-data"><strong>RES-DEMO-001 · Resultado de exame A (sintético)</strong><p>Data: 01/11/2026 · Origem: Base sintética FLUXSUS</p><p>Documento de demonstração. Sem dados ou interpretação clínica reais.</p></div>
+      <p>Etapa de destino: <strong id="reuse-destination"></strong></p>
+      <form id="reuse-form"><label>Justificativa da associação<textarea id="reuse-reason" rows="3" required></textarea></label><label class="check-row"><input id="reuse-reviewed" type="checkbox" required /> Conferi paciente, tipo, data, origem e conteúdo do resultado.</label><p>A associação não altera o resultado original e não conclui a etapa.</p><p id="reuse-error" role="alert"></p><div class="modal-actions"><button class="ghost-button" id="reuse-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Confirmar associação</button></div></form>
+    </dialog>
 <div aria-live="polite" class="toast" role="status"><span>✓</span><div><strong>Alteração salva</strong><small>A jornada foi atualizada com sucesso.</small></div></div>
 <script src="./model.js"></script>
 <script src="./formatacao.js"></script>
