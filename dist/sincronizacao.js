@@ -27,6 +27,7 @@ async function carregarEstado(pacienteId) {
       dados = await requisitarApi('/estado' + (parametro ? '?paciente=' + encodeURIComponent(parametro) : ''));
       dados.referrals ||= [];
     }
+    dados.notifications = await requisitarApi('/avisos');
   } catch (erro) {
     if (leitura !== ultimaLeitura || session !== sessaoDaLeitura) return false;
     throw erro;
@@ -76,7 +77,7 @@ async function iniciarAplicacao() {
 }
 
 async function atualizarDados(manual = false) {
-  const editando = document.querySelector('.modal-backdrop.open, dialog[open], #professional-create.active');
+  const editando = document.querySelector('.modal-backdrop.open, dialog[open], #professional-create.active, #notification-panel:not([hidden])');
   if (!session || atualizandoDados || lendoEstado || salvandoAlteracao || editando || document.hidden) return;
   atualizandoDados = true;
   try {

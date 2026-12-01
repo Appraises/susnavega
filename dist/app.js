@@ -3,6 +3,7 @@
 const Model = window.FluxsusModel;
 const screens = [...document.querySelectorAll('.screen')];
 const menuButton = document.querySelector('.mobile-menu');
+const notificationPanel = document.querySelector('#notification-panel');
 const modal = document.getElementById('update-modal');
 const situationModal = document.getElementById('situation-modal');
 const referralModal = document.getElementById('referral-modal');
@@ -71,11 +72,14 @@ function closeMenu() {
 }
 
 function showLogin() {
+  closeNotifications();
   document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
   document.querySelector('.prototype-shell').hidden = true;
   closeMenu();
   document.querySelector('.toast').classList.remove('show');
+  document.querySelector('.notification span').textContent = '0';
+  notificationPanel.querySelector('.notification-list').replaceChildren();
 }
 
 function applySession() {
@@ -425,6 +429,7 @@ function renderCreateSummary() {
 }
 
 function renderAll() {
+  renderNotifications();
   if (session?.role === 'secretariat') {
     renderSecretariat();
     return;
@@ -934,3 +939,58 @@ function renderDisponibilidade(seletor, jornada) {
     return `<li><strong>${escaparHtml(etapa.title)}</strong> · ${escaparHtml(resumo)}</li>`;
   }).join('')}</ul>`;
 }
+
+function closeNotifications(restoreFocus = false) {
+  const wasOpen = !notificationPanel.hidden;
+  notificationPanel.hidden = true;
+  document.querySelector('.notification').setAttribute('aria-expanded', 'false');
+  if (restoreFocus && wasOpen) document.querySelector('.notification').focus();
+}
+
+function renderNotifications() {
+  const avisos = state.notifications || [];
+  document.querySelector('.notification span').textContent = String(avisos.filter((aviso) => !aviso.readAt).length);
+  notificationPanel.querySelector('.notification-list').innerHTML = avisos.length
+    ? avisos.map((aviso) => `<div role="listitem"><button type="button" class="notification-item" data-aviso="${escaparHtml(aviso.id)}"><span>${aviso.readAt ? '✓' : '!'}</span><span><strong>${escaparHtml(aviso.title)}</strong><small>${escaparHtml(aviso.action)}</small>${aviso.reason ? `<em>${escaparHtml(aviso.reason)}</em>` : ''}<small>${aviso.readAt ? 'Lido' : 'Não lido'}</small></span></button></div>`).join('')
+    : '<p class="notification-empty">Nenhum aviso disponível.</p>';
+}
+
+document.querySelector('.notification').addEventListener('click', () => {
+  notificationPanel.hidden = !notificationPanel.hidden;
+  document.querySelector('.notification').setAttribute('aria-expanded', String(!notificationPanel.hidden));
+  if (!notificationPanel.hidden) notificationPanel.querySelector('.notification-close').focus();
+});
+document.querySelector('.notification-close').addEventListener('click', () => closeNotifications(true));
+notificationPanel.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape') closeNotifications(true);
+});
+notificationPanel.addEventListener('click', async (evento) => {
+  const botao = evento.target.closest('[data-aviso]');
+  if (!botao) return;
+  const aviso = state.notifications.find((item) => item.id === botao.dataset.aviso);
+  if (!aviso) return;
+  const sessaoDoAviso = session;
+  botao.disabled = true;
+  try {
+    await requisitarApi('/avisos/' + encodeURIComponent(aviso.id) + '/ler', 'POST', {});
+    if (sessaoDoAviso !== session || !await carregarEstado(aviso.patientId)) return;
+    closeNotifications();
+    if (session.role === 'secretariat') {
+      showScreen('secretariat-referrals');
+      const cartao = document.querySelector(`[data-update-referral="${CSS.escape(aviso.referralId || '')}"]`);
+      cartao?.focus();
+    } else if (session.role === 'professional') {
+      professionalJourneyId = aviso.journeyId;
+      professionalStageId = aviso.stageId;
+      showScreen('professional-manage');
+    } else {
+      patientJourneyId = aviso.journeyId;
+      patientStageId = aviso.stageId;
+      showScreen('patient-journey');
+    }
+  } catch (erro) {
+    showToast('Não foi possível abrir o aviso', erro.message);
+  } finally {
+    botao.disabled = false;
+  }
+});
