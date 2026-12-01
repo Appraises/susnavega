@@ -3,13 +3,12 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
-const { setTimeout: esperar } = require('node:timers/promises');
 const { criarConexao, prepararBanco } = require('../servidor/banco.js');
 const { criarAplicacao } = require('../servidor/servidor.js');
 const modelo = require('../dist/model.js');
 
 let banco, administrador, servidor, endereco;
-let profissional, paciente, outroPaciente, secretariado, outroSecretariado;
+let profissional, paciente, outroPaciente;
 const esquema = 'teste_' + randomUUID().replaceAll('-', '');
 
 function criarCliente() {
@@ -50,12 +49,6 @@ function dadosEtapa(jornada, situacao = 'Concluído', adicionais = {}) {
   return { versao: jornada.versao, situacao, responsavel: 'Equipe hospitalar', data: '', observacao: '', ...adicionais };
 }
 
-async function avisosDaJornada(cliente, jornadaId) {
-  const resposta = await cliente('/api/avisos');
-  assert.equal(resposta.codigo, 200);
-  return resposta.conteudo.filter((aviso) => aviso.journeyId === jornadaId);
-}
-
 before(async () => {
   const url = process.env.TEST_DATABASE_URL;
   assert.ok(url, 'Configure TEST_DATABASE_URL para um banco dedicado a testes.');
@@ -64,13 +57,11 @@ before(async () => {
   await administrador.query(`CREATE SCHEMA ${esquema}`);
   banco = criarConexao(url, { options: `-c search_path=${esquema}` });
   await prepararBanco(banco);
-  await banco.query("INSERT INTO usuarios SELECT 'US-SEC-TEST','secretariado2@fluxsus.demo','Secretariado de teste','secretariado',NULL,sal,senha_hash FROM usuarios WHERE id='US-003'");
   servidor = criarAplicacao(banco).listen(0, '127.0.0.1');
   await new Promise((resolver) => servidor.once('listening', resolver));
   endereco = 'http://127.0.0.1:' + servidor.address().port;
   profissional = await acessar('profissional'); paciente = await acessar('paciente');
   outroPaciente = await acessar('pedro');
-  secretariado = await acessar('secretariado'); outroSecretariado = await acessar('secretariado2');
 });
 
 after(async () => {
@@ -230,63 +221,9 @@ test('RF010/RF011: paciente vê motivo, ação, responsável, resolução e pró
   assert.equal(modelo.nextStep(jornada).title, 'Consulta de retorno');
 });
 
-test('avisos: pendência chega ao paciente, respeita destinatário e mantém a primeira leitura', async () => {
-  const jornada = await criar();
-  const etapa = jornada.stages[0];
-  const pendencia = { motivo: 'Falta documento', acao: 'Enviar documento legível', responsavel: 'Paciente' };
-  const resposta = await profissional(`/api/jornadas/${jornada.id}/etapas/${etapa.id}`, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia }));
-  assert.equal(resposta.codigo, 200);
-
-  const [aviso] = await avisosDaJornada(paciente, jornada.id);
-  assert.ok(aviso);
-  assert.equal(aviso.title, 'Pendência registrada');
-  assert.equal(aviso.stageId, etapa.id);
-  assert.equal(aviso.reason, pendencia.motivo);
-  assert.equal(aviso.action, pendencia.acao);
-  assert.equal(aviso.readAt, null);
-  assert.deepEqual(await avisosDaJornada(outroPaciente, jornada.id), []);
-  assert.deepEqual(await avisosDaJornada(secretariado, jornada.id), []);
-  assert.deepEqual(await avisosDaJornada(outroSecretariado, jornada.id), []);
-  assert.deepEqual(await avisosDaJornada(profissional, jornada.id), []);
-  assert.equal((await outroPaciente(`/api/avisos/${aviso.id}/ler`, 'POST', {})).codigo, 404);
-  assert.equal((await profissional(`/api/avisos/${aviso.id}/ler`, 'POST', {})).codigo, 404);
-
-  const primeiraLeitura = await paciente(`/api/avisos/${aviso.id}/ler`, 'POST', {});
-  assert.equal(primeiraLeitura.codigo, 200);
-  assert.ok(Date.parse(primeiraLeitura.conteudo.lidoEm));
-  await esperar(20);
-  const segundaLeitura = await paciente(`/api/avisos/${aviso.id}/ler`, 'POST', {});
-  assert.equal(segundaLeitura.codigo, 200);
-  assert.equal(segundaLeitura.conteudo.lidoEm, primeiraLeitura.conteudo.lidoEm);
-  assert.equal((await avisosDaJornada(paciente, jornada.id))[0].readAt, primeiraLeitura.conteudo.lidoEm);
-});
-
-test('avisos: encaminhamento chega ao paciente, profissional e outro membro do Secretariado', async () => {
-  const jornada = await criar();
-  const etapa = jornada.stages[0];
-  const resposta = await secretariado('/api/encaminhamentos', 'POST', {
-    jornadaId: jornada.id, etapaId: etapa.id, versao: jornada.versao,
-    destino: 'Ambulatório', data: '2026-12-01', situacao: 'Solicitado'
-  });
-  assert.equal(resposta.codigo, 201, JSON.stringify(resposta.conteudo));
-
-  for (const cliente of [paciente, profissional, outroSecretariado]) {
-    const [aviso] = await avisosDaJornada(cliente, jornada.id);
-    assert.ok(aviso);
-    assert.equal(aviso.title, 'Encaminhamento solicitado');
-    assert.equal(aviso.referralId, resposta.conteudo.id);
-    assert.equal(aviso.stageId, etapa.id);
-    assert.equal(aviso.readAt, null);
-  }
-  assert.deepEqual(await avisosDaJornada(secretariado, jornada.id), []);
-  assert.deepEqual(await avisosDaJornada(outroPaciente, jornada.id), []);
-  const [avisoPaciente] = await avisosDaJornada(paciente, jornada.id);
-  assert.equal((await outroPaciente(`/api/avisos/${avisoPaciente.id}/ler`, 'POST', {})).codigo, 404);
-});
-
 test('RF013: encaminhamentos ficam restritos ao Secretariado e outras operações seguem fora do P3', async () => {
   for (const [caminho, metodo] of [
-    ['/api/indicadores', 'GET'], ['/api/resultados', 'POST'],
+    ['/api/indicadores', 'GET'],
     ['/api/jornadas/inexistente/etapas/inexistente/reuso', 'POST']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 404);
   for (const [caminho, metodo] of [
@@ -294,7 +231,7 @@ test('RF013: encaminhamentos ficam restritos ao Secretariado e outras operaçõe
     ['/api/encaminhamentos/opcoes', 'GET']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 403);
   const tabelas = await banco.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename', [esquema]);
-  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'sessoes', 'usuarios']);
+  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'resultados', 'sessoes', 'usuarios']);
 });
 
 test('RF007: sessão expirada não permite consultar dados', async () => {

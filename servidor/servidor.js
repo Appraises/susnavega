@@ -6,6 +6,7 @@ const { criarConexao, prepararBanco, transacao } = require('./banco.js');
 const { entrar, sair, identificarUsuario, cookieSessao, usuarioParaTela } = require('./autenticacao.js');
 const { exigir, permitir } = require('./validacao.js');
 const { listarAvisos, marcarAvisoComoLido } = require('./avisos.js');
+const { importarResultado } = require('./resultados.js');
 const { consultarEstado, buscarPacientes } = require('./consultas.js');
 const { criarJornada, atualizarEtapa, alterarSituacao } = require('./jornadas.js');
 const { listarEncaminhamentos, listarOpcoes, salvarEncaminhamento } = require('./encaminhamentos.js');
@@ -100,6 +101,10 @@ function criarAplicacao(banco, opcoes = {}) {
     const aviso = await marcarAvisoComoLido(banco, requisicao.usuario, requisicao.params.id);
     exigir(aviso, 'Aviso não encontrado.', 404);
     resposta.json({ lidoEm: aviso.lida_em });
+  });
+  aplicacao.post('/api/resultados', async (requisicao, resposta) => {
+    const resultado = await transacao(banco, (conexao) => importarResultado(conexao, requisicao.usuario, requisicao.body || {}));
+    resposta.status(201).json(resultado);
   });
   aplicacao.use('/api', (requisicao, resposta) => resposta.status(404).json({ mensagem: 'Operação não encontrada.' }));
   aplicacao.use(express.static(join(__dirname, '../dist'), { dotfiles: 'deny', index: 'index.html' }));
