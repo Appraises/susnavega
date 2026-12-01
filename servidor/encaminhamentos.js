@@ -154,7 +154,15 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
     to: situacao,
     reason: situacao === 'Devolvido' ? motivo : ''
   };
-  await salvarEtapas(conexao, jornada, usuario, `${protocolo} · ${situacao}`, evento);
+  const aviso = {
+    stageId: etapa.id,
+    referralId: protocolo,
+    title: `Encaminhamento ${situacao.toLowerCase()}`,
+    reason: evento.reason,
+    action: situacao === 'Devolvido' ? pendencia.action : 'Confira a situação do encaminhamento.',
+    owner: 'Secretariado'
+  };
+  await salvarEtapas(conexao, jornada, usuario, `${protocolo} · ${situacao}`, evento, aviso);
 
   return {
     id: protocolo,
