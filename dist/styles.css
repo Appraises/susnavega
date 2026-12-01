@@ -542,3 +542,6 @@ input:disabled { color: #75858f; background: #eef3f5; }
 .dependencias-etapa { grid-column: 2 / -1; display: grid; gap: 4px; }
 .dependencias-etapa select { min-height: 5rem; width: 100%; }
 .dependencias-etapa small { color: var(--muted); }
+
+.flow-evidence, .reuse-dialog { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; }
+.reuse-dialog { width: min(540px, calc(100% - 28px)); }

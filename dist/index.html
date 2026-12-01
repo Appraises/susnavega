@@ -270,6 +270,7 @@
 <aside class="manage-aside"><div class="manage-info"><span class="eyebrow teal">ETAPA SELECIONADA</span><h2>Eletrocardiograma</h2><dl><div><dt>Responsável</dt><dd>Setor de Cardiologia</dd></div><div><dt>Data</dt><dd>24 set. · 09:30</dd></div><div><dt>Estado</dt><dd><span class="status-pill scheduled">Agendado</span></dd></div></dl></div><div class="open-pending"><div><span>!</span><strong>Pendência aberta</strong></div><p>Paciente deve levar documento com foto.</p><small>Responsável: paciente</small></div><div class="situation-card"><span class="eyebrow teal">SITUAÇÃO DA JORNADA</span><h2>Em andamento</h2><p>As alterações de situação registram motivo, data, horário e profissional.</p><div class="situation-history"></div></div><div class="audit-note"><span>✓</span><p>Alterações registradas no servidor, com autoria, data e horário.</p></div></aside>
 </div>
 <section class="journey-referrals" id="professional-referrals-availability" aria-label="Próximas etapas"></section>
+<section id="professional-reuse" class="journey-referrals" aria-label="Reúso de resultados"></section>
 <section aria-labelledby="professional-referrals-title" class="journey-referrals" id="professional-referrals" hidden>
 <div class="section-heading"><div><span class="eyebrow teal">ENCAMINHAMENTOS</span><h2 id="professional-referrals-title">Encaminhamentos da jornada</h2><p>Atualizações administrativas vinculadas a esta jornada.</p></div></div>
 <div class="referral-list" data-journey-referrals></div>
@@ -330,6 +331,12 @@
 </div>
 
 
+<dialog id="reuse-dialog" class="reuse-dialog" aria-labelledby="reuse-title">
+      <h2 id="reuse-title">Avaliar e confirmar reúso</h2><p></p>
+      <label style="display:block">Resultado disponível<select id="reuse-result" style="display:block;width:100%;padding:10px;margin:10px 0"></select></label><div class="info-box" id="reuse-result-data"><strong>RES-DEMO-001 · Resultado de exame A (sintético)</strong><p>Data: 01/11/2026 · Origem: Base sintética FLUXSUS</p><p>Documento de demonstração. Sem dados ou interpretação clínica reais.</p></div>
+      <p>Etapa de destino: <strong id="reuse-destination"></strong></p>
+      <form id="reuse-form"><label>Justificativa da associação<textarea id="reuse-reason" rows="3" required></textarea></label><label class="check-row"><input id="reuse-reviewed" type="checkbox" required /> Conferi paciente, tipo, data, origem e conteúdo do resultado.</label><p>A associação não altera o resultado original e não conclui a etapa.</p><p id="reuse-error" role="alert"></p><div class="modal-actions"><button class="ghost-button" id="reuse-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Confirmar associação</button></div></form>
+    </dialog>
 <div aria-live="polite" class="toast" role="status"><span>✓</span><div><strong>Alteração salva</strong><small>A jornada foi atualizada com sucesso.</small></div></div>
 <script src="./model.js"></script>
 <script src="./formatacao.js"></script>
