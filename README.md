@@ -1,6 +1,6 @@
-# FLUXSUS — Incremento P3
+# FLUXSUS — Produto P4
 
-Este recorte demonstra uma jornada compartilhada entre profissional e paciente. O profissional localiza o paciente, cria uma jornada, atualiza etapas e registra ou resolve uma pendência. O paciente consulta os mesmos dados em outra sessão. O PostgreSQL guarda as alterações e o histórico com autoria e horário.
+O fluxo principal demonstra uma jornada compartilhada entre profissional e paciente. O profissional localiza o paciente, cria uma jornada, atualiza etapas e registra ou resolve uma pendência. O paciente consulta os mesmos dados em outra sessão. O PostgreSQL guarda as alterações e o histórico com autoria e horário.
 
 O servidor usa Node.js, Express e PostgreSQL. A interface em HTML, CSS e JavaScript é atendida pelo mesmo servidor. Os campos em inglês das respostas foram mantidos para aproveitar a interface existente; as funções novas do servidor usam nomes em português.
 
@@ -17,7 +17,7 @@ O servidor usa Node.js, Express e PostgreSQL. A interface em HTML, CSS e JavaScr
 - Suspensão, conclusão e reabertura pelo profissional, preservando etapas e exigindo justificativa.
 - Histórico gravado na mesma transação das alterações e proteção contra edição de versão desatualizada (HTTP 409).
 
-RF001, RF002, RF004, RF005, RF007–RF012 têm demonstração ou cobertura delimitada por esse fluxo. Isso não significa que todos os critérios desses requisitos já tenham sido validados. Acessibilidade, usabilidade e desempenho ainda precisam de avaliação própria.
+O P4 inclui busca paginada, atualização da jornada sob demanda, etapas com pré-requisitos configuráveis, avisos por destinatário, importação e reúso de resultados sintéticos e painel de Gestão. As evidências devem ser vinculadas à versão final após o ensaio da demonstração.
 
 ## Preparar e executar no Windows
 
@@ -56,9 +56,10 @@ Contas sintéticas (senha `123456`):
 | Paciente | paciente@fluxsus.demo |
 | Profissional | profissional@fluxsus.demo |
 | Secretariado | secretariado@fluxsus.demo |
+| Gestão | gestor@fluxsus.demo |
 | Outro paciente, sem jornada inicial | pedro@fluxsus.demo |
 
-O Secretariado acessa somente as operações administrativas de encaminhamento. Ele não pode consultar os dados clínicos da jornada pela rota geral. A interface desta entrega liga o encaminhamento à jornada exibida ao paciente e ao profissional. O Gestor não tem acesso operacional neste recorte.
+O Secretariado acessa somente as operações administrativas de encaminhamento. Ele não pode consultar os dados clínicos da jornada pela rota geral. A interface desta entrega liga o encaminhamento à jornada exibida ao paciente e ao profissional. O Gestor consulta apenas indicadores agregados.
 
 Rotas do Secretariado: `GET /api/encaminhamentos/opcoes` lista paciente, jornada e etapas disponíveis sem dados clínicos; `GET /api/encaminhamentos` lista os registros administrativos; `POST /api/encaminhamentos` registra uma solicitação; e `PUT /api/encaminhamentos/:id` atualiza a situação, devolve com motivo obrigatório ou reenvia. As alterações usam a versão da jornada e entram no histórico com autoria e horário.
 
@@ -91,7 +92,11 @@ O workflow verifica instalação, sintaxe, lint, testes e build em `main`, `feat
 7. Entrar como Secretariado, registrar um encaminhamento e devolvê-lo com motivo. Conferir o mesmo protocolo na jornada do profissional e do paciente, incluindo responsável e próxima ação.
 8. Reenviar o encaminhamento e conferir que a pendência ligada a ele foi resolvida nos dois perfis.
 
-O roteiro detalhado, com os pontos a conferir e as capturas a guardar, está em `docs/cenarios-encaminhamentos.md`.
+9. Criar o cenário paralelo e conferir que um exame bloqueado não impede a etapa independente.
+10. Na conta profissional, importar um resultado sintético e confirmar a associação a uma etapa. Conferir os dados de origem e o histórico.
+11. Abrir um aviso como paciente e verificar o destino e a marcação de leitura. Na conta da Gestão, consultar as contagens agregadas.
+
+O roteiro detalhado de encaminhamentos, com os pontos a conferir e as capturas do P3, está em `docs/cenarios-encaminhamentos.md`.
 
 ## Estrutura
 
@@ -104,6 +109,6 @@ O roteiro detalhado, com os pontos a conferir e as capturas a guardar, está em 
 
 ## Limites desta versão
 
-A interface agora demonstra o fluxo entre Secretariado, profissional e paciente. Antes de considerar a entrega concluída, a equipe ainda precisa executar o roteiro de verificação e guardar capturas reais dos três perfis. Notificações individuais, FHIR, reúso e indicadores da gestão continuam fora deste recorte. Uma pendência é exibida na própria jornada; não representa um sistema completo de notificações. A formulação do próximo passo ainda é feita pelo modelo da interface. O servidor confere dependências antes de permitir avanço, mas o formulário do P3 trabalha com uma sequência.
+O adaptador recebe um recorte sintético de Bundle FHIR com um `Patient` e uma `Observation`. A associação à etapa exige confirmação do profissional. Os avisos são consultados dentro do aplicativo.
 
-Os dados são acadêmicos e sintéticos, sem conexão com hospitais. Não foram comprovadas metas de desempenho, acessibilidade ou benefícios clínicos. Não há hospedagem pública, Gov.br/OIDC, cancelamento de jornada, paginação completa, migrações versionadas nem implantação automática. A versão completa foi preservada fora deste recorte para revisão e integração no P4.
+Os dados são acadêmicos e sintéticos, sem conexão com hospitais. Não foram comprovadas metas de desempenho, acessibilidade ou benefícios clínicos. Não há hospedagem pública, Gov.br/OIDC, cancelamento de jornada, migrações versionadas nem implantação automática.

@@ -1074,7 +1074,13 @@ function renderReuso(jornada) {
 
 function renderizarGestor() {
   if (!state.indicadores) return;
-  const grupos = [['Jornadas por situação', state.indicadores.jornadas]];
+  const { jornadas, encaminhamentos, pendencias, gargalos } = state.indicadores;
+  const grupos = [
+    ['Jornadas por situação', jornadas],
+    ['Encaminhamentos por situação', encaminhamentos],
+    ['Pendências abertas por responsável', pendencias],
+    ['Etapas bloqueadas por setor', gargalos]
+  ];
   document.querySelector('#manager-indicators').innerHTML = grupos.map(([titulo, linhas]) =>
     `<article><h2>${escaparHtml(titulo)}</h2>${linhas.length ? `<ul>${linhas.map((linha) => `<li>${escaparHtml(linha.situacao)} <strong>${linha.quantidade}</strong></li>`).join('')}</ul>` : '<p>Nenhum registro.</p>'}</article>`
   ).join('');
