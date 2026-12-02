@@ -16,7 +16,9 @@ async function carregarEstado(pacienteId) {
   let dados;
   lendoEstado += 1;
   try {
-    if (sessaoDaLeitura?.role === 'secretariat') {
+    if (sessaoDaLeitura?.role === 'manager') {
+      dados = { ...estadoVazio(), indicadores: await requisitarApi('/indicadores') };
+    } else if (sessaoDaLeitura?.role === 'secretariat') {
       const [lista, opcoes] = await Promise.all([
         requisitarApi('/encaminhamentos'),
         requisitarApi('/encaminhamentos/opcoes')
@@ -27,7 +29,7 @@ async function carregarEstado(pacienteId) {
       dados = await requisitarApi('/estado' + (parametro ? '?paciente=' + encodeURIComponent(parametro) : ''));
       dados.referrals ||= [];
     }
-    dados.notifications = await requisitarApi('/avisos');
+    if (sessaoDaLeitura?.role !== 'manager') dados.notifications = await requisitarApi('/avisos');
   } catch (erro) {
     if (leitura !== ultimaLeitura || session !== sessaoDaLeitura) return false;
     throw erro;

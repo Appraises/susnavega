@@ -19,6 +19,7 @@ let focusBeforeModal;
 let showCompleted = false;
 const PATIENT_SCREENS = new Set(['patient-home', 'patient-journey']);
 const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage', 'professional-import']);
+const MANAGER_SCREENS = new Set(['manager-dashboard']);
 const SECRETARIAT_SCREENS = new Set(['secretariat-referrals']);
 let session = null;
 let state = estadoVazio();
@@ -88,14 +89,17 @@ function applySession() {
   document.querySelector('.prototype-shell').hidden = false;
   const professional = session.role === 'professional';
   const secretariat = session.role === 'secretariat';
-  document.querySelector('.patient-nav').classList.toggle('hidden', professional || secretariat);
+  const manager = session.role === 'manager';
+  document.querySelector('.manager-nav').classList.toggle('hidden', !manager);
+  document.querySelector('.notification-wrap').hidden = manager;
+  document.querySelector('.patient-nav').classList.toggle('hidden', professional || secretariat || manager);
   document.querySelector('.professional-nav').classList.toggle('hidden', !professional);
   document.querySelector('.secretariat-nav').classList.toggle('hidden', !secretariat);
   document.querySelector('.profile-name').textContent = session.name;
   document.querySelector('.profile-meta').textContent = session.label;
   document.querySelector('.header-profile .avatar').textContent = session.initials;
-  document.querySelector('.session-role').textContent = professional ? 'Profissional' : secretariat ? 'Secretariado' : 'Paciente';
-  showScreen(professional ? 'professional-search' : secretariat ? 'secretariat-referrals' : 'patient-home');
+  document.querySelector('.session-role').textContent = session.label;
+  showScreen(manager ? 'manager-dashboard' : professional ? 'professional-search' : secretariat ? 'secretariat-referrals' : 'patient-home');
 }
 
 function showScreen(id) {
@@ -109,7 +113,8 @@ function showScreen(id) {
   }
   const allowed = session?.role === 'professional' ? PROFESSIONAL_SCREENS
     : session?.role === 'patient' ? PATIENT_SCREENS
-      : session?.role === 'secretariat' ? SECRETARIAT_SCREENS : null;
+      : session?.role === 'secretariat' ? SECRETARIAT_SCREENS
+        : session?.role === 'manager' ? MANAGER_SCREENS : null;
   if (!allowed?.has(id) || !document.getElementById(id)) return;
   renderAll();
   if (id === 'professional-search') renderSearch();
@@ -430,6 +435,7 @@ function renderCreateSummary() {
 }
 
 function renderAll() {
+  if (session?.role === 'manager') { renderizarGestor(); return; }
   renderNotifications();
   if (session?.role === 'secretariat') {
     renderSecretariat();
@@ -1064,4 +1070,18 @@ function renderReuso(jornada) {
   document.querySelector('#professional-reuse').innerHTML = `<h2>Reúso de resultados</h2>
     ${registros.length ? `<ul>${registros.map((item) => `<li><strong>${escaparHtml(item.type)}</strong> · ${escaparHtml(item.origin)}<br>${escaparHtml(item.reason)} · ${escaparHtml(item.actor)} · ${escaparHtml(dataDoEvento(item.at))}</li>`).join('')}</ul>` : '<p>Nenhum resultado associado.</p>'}
     <button class="ghost-button" type="button" id="open-reuse" ${bloqueada || !state.results?.length ? 'disabled' : ''}>Avaliar resultado para reúso</button>`;
+}
+
+function renderizarGestor() {
+  if (!state.indicadores) return;
+  const { jornadas, encaminhamentos, pendencias, gargalos } = state.indicadores;
+  const grupos = [
+    ['Jornadas por situação', jornadas],
+    ['Encaminhamentos por situação', encaminhamentos],
+    ['Pendências abertas por responsável', pendencias],
+    ['Etapas bloqueadas por setor', gargalos]
+  ];
+  document.querySelector('#manager-indicators').innerHTML = grupos.map(([titulo, linhas]) =>
+    `<article><h2>${escaparHtml(titulo)}</h2>${linhas.length ? `<ul>${linhas.map((linha) => `<li>${escaparHtml(linha.situacao)} <strong>${linha.quantidade}</strong></li>`).join('')}</ul>` : '<p>Nenhum registro.</p>'}</article>`
+  ).join('');
 }

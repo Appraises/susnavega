@@ -545,3 +545,6 @@ input:disabled { color: #75858f; background: #eef3f5; }
 
 .flow-evidence, .reuse-dialog { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; }
 .reuse-dialog { width: min(540px, calc(100% - 28px)); }
+
+.manager-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 20px; }
+.manager-indicators article { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; }
