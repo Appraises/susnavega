@@ -94,7 +94,24 @@ async function consultarEstado(conexao, usuario, pacienteId) {
 async function consultarIndicadores(conexao, usuario) {
   permitir(usuario, 'gestor');
   const jornadas = await conexao.query('SELECT situacao, COUNT(*)::int AS quantidade FROM jornadas GROUP BY situacao ORDER BY situacao');
-  return { jornadas: jornadas.rows };
+  const encaminhamentos = await conexao.query('SELECT situacao, COUNT(*)::int AS quantidade FROM encaminhamentos GROUP BY situacao ORDER BY situacao');
+  const pendencias = await conexao.query(`
+    SELECT pendencia->>'owner' AS situacao, COUNT(*)::int AS quantidade
+    FROM etapas e JOIN jornadas j ON j.id=e.jornada_id
+    CROSS JOIN LATERAL jsonb_array_elements(COALESCE(e.dados->'pending', '[]'::jsonb)) AS pendencia
+    WHERE j.situacao IN ('Ativa', 'Planejada') AND pendencia->>'status'='Aberta'
+    GROUP BY 1 ORDER BY quantidade DESC, situacao
+  `);
+  const gargalos = await conexao.query(`
+    SELECT CASE WHEN e.dados->>'owner' IN ('Equipe hospitalar', 'Equipe APS', 'Laboratório', 'Especialista', 'Secretariado', 'Profissional de Saúde', 'Setor de exames')
+      THEN e.dados->>'owner' ELSE 'Outros setores' END AS situacao, COUNT(*)::int AS quantidade
+    FROM etapas e JOIN jornadas j ON j.id=e.jornada_id
+    WHERE j.situacao IN ('Ativa', 'Planejada') AND e.dados->>'status'<>'Concluído'
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(e.dados->'pending', '[]'::jsonb)) AS pendencia
+        WHERE pendencia->>'status'='Aberta' AND COALESCE(pendencia->>'blocking', 'true')<>'false')
+    GROUP BY 1 ORDER BY quantidade DESC, situacao
+  `);
+  return { jornadas: jornadas.rows, encaminhamentos: encaminhamentos.rows, pendencias: pendencias.rows, gargalos: gargalos.rows };
 }
 
 module.exports = { buscarPacientes, consultarEstado, consultarIndicadores };
