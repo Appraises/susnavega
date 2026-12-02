@@ -23,6 +23,7 @@
 <button class="auth-account" data-demo-user="secretariado@fluxsus.demo" type="button"><span class="avatar">JL</span><span><strong>Secretariado</strong><small>João Lima</small></span></button>
 
 
+<button type="button" class="auth-account" data-demo-user="gestor@fluxsus.demo"><span class="avatar">AS</span><span><strong>Gestor</strong><small>Ana Souza</small></span></button>
 <button class="auth-account" data-demo-user="pedro@fluxsus.demo" type="button"><span class="avatar">PO</span><span><strong>Outro paciente</strong><small>Pedro Oliveira</small></span></button>
 </div>
 <form class="auth-form" id="login-form">
@@ -76,6 +77,7 @@
 <button class="nav-item" data-screen="professional-manage">Gerenciar jornada</button>
 <button class="nav-item" data-screen="professional-import">Resultados</button>
 </nav>
+<nav class="header-nav manager-nav hidden" aria-label="Telas da Gestão"><button class="nav-item" data-screen="manager-dashboard">Indicadores</button></nav>
 <nav aria-label="Telas do Secretariado" class="header-nav secretariat-nav hidden">
 <button class="nav-item active" data-screen="secretariat-referrals">Encaminhamentos</button>
 </nav>
@@ -86,6 +88,10 @@
 </div>
 </header>
 
+<section id="manager-dashboard" class="screen" aria-labelledby="manager-title">
+<div class="page-heading"><div><h1 id="manager-title">Indicadores da Gestão</h1><p>Contagens agregadas de jornadas e atividades do hospital.</p></div></div>
+<div id="manager-indicators" class="manager-indicators"></div>
+</section>
 <section aria-labelledby="secretariat-referrals-title" class="screen professional-screen" id="secretariat-referrals">
 <div class="page-heading">
 <div><span class="eyebrow teal">ÁREA DO SECRETARIADO</span><h1 id="secretariat-referrals-title">Encaminhamentos internos</h1><p>Registre solicitações e acompanhe cada atualização enviada às jornadas.</p></div>
