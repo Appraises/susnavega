@@ -194,6 +194,10 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 .timeline-node:hover .node-dot { transform: translateY(-4px); }
 .timeline-node .node-copy { width: 100%; display: flex; flex-direction: column; margin-top: 16px; padding: 8px 5px 10px; border-radius: 14px; transition: background .2s; }
 .timeline-node:hover .node-copy, .timeline-node.selected .node-copy { background: #eaf8f6; }
+.timeline-node .node-caption { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.timeline-node .node-chevron { flex: none; width: 6px; height: 6px; border: solid var(--teal-600); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.timeline-node[aria-expanded="true"] .node-chevron { transform: rotate(225deg); }
+.timeline-node[aria-expanded="true"]:not(.current) .node-dot { outline: 2px solid var(--teal-600); outline-offset: 5px; }
 .timeline-node small { font-size: .62rem; letter-spacing: .08em; font-weight: 850; color: #758c96; }
 .timeline-node strong { font-size: .81rem; line-height: 1.26; margin: 5px 0; color: var(--navy-950); }
 .timeline-node em { font-size: .69rem; line-height: 1.3; font-style: normal; color: #758791; }

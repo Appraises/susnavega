@@ -239,7 +239,7 @@ function renderPatientJourney() {
       return `<button type="button" class="timeline-node dynamic-node ${stateClass} ${pending ? 'has-pending' : ''}" data-stage-id="${escaparHtml(stage.id)}" aria-controls="patient-stage-detail" style="--desktop-left:${desktop[index].x / 10 - 8}%;--desktop-top:${desktop[index].y - 26}px;--mobile-left:${index % 2 ? 54 : 2}%;--mobile-top:${48 + index * 180}px" ${index === current ? 'aria-current="step"' : ''}>
         ${index === current ? `<span class="current-callout">${situation === 'Suspensa' ? 'SUSPENSA' : pending ? pendingItem.owner === 'Paciente' ? 'AÇÃO NECESSÁRIA' : 'PENDÊNCIA DA EQUIPE' : 'VOCÊ ESTÁ AQUI'}</span><span class="pulse"></span>` : ''}
         <span class="node-dot">${stage.status === 'Concluído' ? '✓' : index + 1}</span>
-        <span class="node-copy"><small>${escaparHtml(label)}</small><strong>${escaparHtml(stage.title)}</strong><em>${escaparHtml(pending ? `Pendência: ${pendingItem.owner}` : stage.status === 'Agendado' && stage.date ? `Agendado para ${dataResumida(stage.date)}` : stage.status)}</em></span>
+        <span class="node-copy"><span class="node-caption"><small>${escaparHtml(label)}</small><span class="node-chevron" aria-hidden="true"></span></span><strong>${escaparHtml(stage.title)}</strong><em>${escaparHtml(pending ? `Pendência: ${pendingItem.owner}` : stage.status === 'Agendado' && stage.date ? `Agendado para ${dataResumida(stage.date)}` : stage.status)}</em></span>
       </button>`;
     }).join('')}`;
   renderPatientDetail(journey);
