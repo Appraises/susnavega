@@ -257,6 +257,7 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
   border: 7px solid transparent;
   border-bottom-color: var(--teal-500);
 }
+#patient-stage-detail .pending-box + .detail-summary { margin-top: 14px; }
 #patient-stage-detail .panel-accent { border-radius: 20px 20px 0 0; }
 #patient-stage-detail-title { scroll-margin-top: 125px; }
 .panel-accent { height: 5px; position: absolute; inset: 0 0 auto; background: linear-gradient(90deg, var(--teal-500), #65d8cf); }

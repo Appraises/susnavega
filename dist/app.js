@@ -264,11 +264,17 @@ function renderPatientDetail(journey) {
   details[0].textContent = dataPorExtenso(stage.date);
   details[1].textContent = stage.location || journey.unit;
   details[2].textContent = stage.owner;
-  const pending = (stage.pending || []).find((item) => item.status === 'Aberta');
+  const pendencias = (stage.pending || []).filter((item) => item.status === 'Aberta');
+  const pending = pendencias.find((item) => item.owner === 'Paciente') || pendencias[0];
   const box = panel.querySelector('.pending-box');
   box.classList.toggle('neutral', !pending);
+  if (pending) panel.querySelector('.detail-summary').before(box);
+  else panel.querySelector('.detail-list').after(box);
+  const acaoDoPaciente = pending?.owner === 'Paciente';
+  const tituloAcao = acaoDoPaciente ? 'Sua próxima ação' : 'Aguarde a equipe';
+  const orientacao = acaoDoPaciente ? pending.action : 'A equipe responsável vai cuidar desta pendência.';
   box.innerHTML = pending
-    ? `<div class="pending-title"><span>!</span><strong>Pendência aberta</strong></div><dl><div><dt>Motivo</dt><dd>${escaparHtml(pending.reason)}</dd></div><div><dt>Ação necessária</dt><dd>${escaparHtml(pending.action)}</dd></div><div><dt>Responsável</dt><dd>${escaparHtml(pending.owner)}</dd></div>${pending.dueDate ? `<div><dt>Prazo</dt><dd>${escaparHtml(dataPorExtenso(pending.dueDate))}</dd></div>` : ''}</dl>`
+    ? `<div class="pending-title"><span>!</span><strong>${tituloAcao}</strong></div><p>${escaparHtml(orientacao)}</p><dl><div><dt>Motivo</dt><dd>${escaparHtml(pending.reason)}</dd></div>${acaoDoPaciente ? '' : `<div><dt>Ação da equipe</dt><dd>${escaparHtml(pending.action)}</dd></div>`}<div><dt>Responsável</dt><dd>${escaparHtml(pending.owner)}</dd></div>${pending.dueDate ? `<div><dt>Prazo</dt><dd>${escaparHtml(dataPorExtenso(pending.dueDate))}</dd></div>` : ''}</dl>`
     : `<div class="pending-title"><span>✓</span><strong>Sem pendência aberta</strong></div><p>${escaparHtml(stage.observation || stage.note || 'Nenhuma ação adicional registrada para esta etapa.')}</p>`;
   panel.querySelector('footer').textContent = `Última atualização: ${dataDoEvento(journey.updatedAt)} · Dados simulados`;
   positionPatientDetail();
