@@ -173,13 +173,13 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 .situation-banner { margin: -8px 0 22px; padding: 15px 18px; border: 1px solid #f0c6ac; border-radius: 14px; background: #fff3e9; color: #814326; font-size: .82rem; line-height: 1.5; }
 .situation-banner strong { display: block; margin-bottom: 3px; }
 .situation-banner.is-complete { border-color: #bce4d7; background: #ecf8f3; color: #2d7058; }
-.journey-layout { display: grid; grid-template-columns: minmax(0, 4fr) minmax(215px, 1fr); gap: 18px; align-items: start; }
+.journey-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .timeline-card, .detail-panel, .activity-card, .form-card, .form-summary, .manage-timeline, .manage-info, .open-pending, .search-panel, .patient-result, .stat-strip { background: white; border: 1px solid var(--line); border-radius: 21px; }
-.timeline-card { padding: 28px 30px 22px; overflow: hidden; }
+.timeline-card { position: relative; padding: 28px 30px calc(22px + var(--detail-space, 0px)); overflow: hidden; }
 .timeline-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 1px solid #edf1f3; }
 .timeline-header h2 { margin: 5px 0 0; font-size: 1.2rem; }
 .journey-hint { margin: 8px 0 0; font-size: .78rem; color: var(--muted); }
-.progress-ring { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--teal-500) 33%, #e6edef 0); position: relative; }
+.progress-ring { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--teal-500) 33%, #e6edef 0); position: relative; }
 .progress-ring::after { content: ""; position: absolute; inset: 6px; background: white; border-radius: 50%; }
 .progress-ring span { position: relative; z-index: 1; font-size: .68rem; font-weight: 850; color: var(--navy-900); }
 .timeline-canvas { height: 330px; width: 100%; margin: 14px auto 0; position: relative; }
@@ -194,11 +194,15 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 .timeline-node:hover .node-dot { transform: translateY(-4px); }
 .timeline-node .node-copy { width: 100%; display: flex; flex-direction: column; margin-top: 16px; padding: 8px 5px 10px; border-radius: 14px; transition: background .2s; }
 .timeline-node:hover .node-copy, .timeline-node.selected .node-copy { background: #eaf8f6; }
+.timeline-node .node-caption { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.timeline-node .node-chevron { flex: none; width: 6px; height: 6px; border: solid var(--teal-600); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.timeline-node[aria-expanded="true"] .node-chevron { transform: rotate(225deg); }
+.timeline-node[aria-expanded="true"]:not(.current) .node-dot { outline: 2px solid var(--teal-600); outline-offset: 5px; }
 .timeline-node small { font-size: .62rem; letter-spacing: .08em; font-weight: 850; color: #758c96; }
 .timeline-node strong { font-size: .81rem; line-height: 1.26; margin: 5px 0; color: var(--navy-950); }
 .timeline-node em { font-size: .69rem; line-height: 1.3; font-style: normal; color: #758791; }
 .timeline-node.done .node-dot { background: var(--teal-500); color: white; box-shadow: 0 0 0 3px #a4e7df, 0 7px 0 #087f79, 0 14px 23px rgba(10,168,158,.19); }
-.timeline-node.current .node-dot { width: 76px; height: 76px; background: var(--navy-900); color: white; box-shadow: 0 0 0 5px #93e3da, 0 8px 0 #082b44, 0 17px 28px rgba(11,54,84,.22); }
+.timeline-node.current .node-dot { width: 76px; height: 76px; background: var(--navy-900); color: white; box-shadow: 0 0 0 5px #93e3da, 0 10px 20px rgba(11,54,84,.17); }
 .timeline-node.current .node-copy { background: #eaf8f6; }
 .timeline-node.has-pending .node-copy { background: var(--warning-soft); }
 .timeline-node.has-pending .node-copy em { color: #9c421c; font-weight: 750; }
@@ -220,7 +224,7 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
   .timeline-node .node-dot { width: 52px; height: 52px; border-width: 3px; font-size: 1.1rem; box-shadow: 0 0 0 2px #d3e0e5, 0 3px 0 #c7d5db, 0 8px 15px rgba(15,60,82,.1); }
   .timeline-node:hover .node-dot { transform: translateY(-2px); }
   .timeline-node.done .node-dot { box-shadow: 0 0 0 2px #a4e7df, 0 3px 0 #087f79, 0 8px 15px rgba(10,168,158,.15); }
-  .timeline-node.current .node-dot { width: 58px; height: 58px; box-shadow: 0 0 0 3px #93e3da, 0 4px 0 #082b44, 0 10px 18px rgba(11,54,84,.18); }
+  .timeline-node.current .node-dot { width: 58px; height: 58px; box-shadow: 0 0 0 3px #93e3da, 0 6px 14px rgba(11,54,84,.15); }
   .timeline-node.current .pulse { top: -7px; left: calc(50% - 36px); width: 72px; height: 72px; border-width: 1px; }
   .timeline-node .node-copy { margin-top: 14px; }
   .timeline-node strong { overflow-wrap: anywhere; }
@@ -233,8 +237,33 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
   .n6 { top: 120px; }
 }
 .detail-panel { position: relative; justify-self: stretch; min-width: 0; width: 100%; padding: 22px 17px; overflow: hidden; box-shadow: var(--shadow); }
+#patient-stage-detail {
+  position: absolute;
+  top: var(--detail-top, 0px);
+  left: var(--detail-left, 14px);
+  z-index: 3;
+  width: min(380px, calc(100% - 28px));
+  padding: 18px;
+  overflow: visible;
+}
+#patient-stage-detail::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: var(--detail-pointer, 50%);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border: 7px solid transparent;
+  border-bottom-color: var(--teal-500);
+}
+#patient-stage-detail .pending-box + .detail-summary { margin-top: 14px; }
+#patient-stage-detail .panel-accent { border-radius: 20px 20px 0 0; }
+#patient-stage-detail-title { scroll-margin-top: 125px; }
 .panel-accent { height: 5px; position: absolute; inset: 0 0 auto; background: linear-gradient(90deg, var(--teal-500), #65d8cf); }
 .detail-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 9px; }
+.detail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#close-patient-stage-detail { padding: 7px 10px; }
 .detail-title { font-size: 1.2rem; line-height: 1.2; margin: 18px 0 9px; color: var(--navy-950); overflow-wrap: anywhere; }
 .detail-summary { font-size: .82rem; line-height: 1.6; color: var(--muted); }
 .detail-list { margin: 20px 0; display: grid; gap: 16px; }
@@ -424,11 +453,6 @@ input:disabled { color: #75858f; background: #eef3f5; }
   .form-summary { order: -1; }
 }
 
-@media (max-width: 960px) {
-  .journey-layout { grid-template-columns: minmax(0, 1fr); }
-  .journey-layout .detail-panel { max-width: 650px; justify-self: center; }
-}
-
 @media (max-width: 820px) {
   .mobile-menu { display: grid; }
   .header-navigation { display: none; flex-direction: column; align-items: stretch; gap: 13px; padding: 12px 0 18px; }
@@ -464,6 +488,8 @@ input:disabled { color: #75858f; background: #eef3f5; }
   .journey-grid { grid-template-columns: 1fr; }
   .insight-row { align-items: flex-start; flex-direction: column; gap: 14px; }
   .timeline-card { padding: 22px 16px; }
+  #patient-stage-detail { position: relative; inset: auto; width: 100%; margin-top: 16px; scroll-margin-top: 76px; }
+  #patient-stage-detail::before { display: none; }
   .timeline-header { gap: 12px; }
   .timeline-header h2 { font-size: 1.05rem; }
   .timeline-canvas { height: 1120px; margin-top: 22px; }

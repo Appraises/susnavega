@@ -175,11 +175,13 @@
 <button class="timeline-node future n5" data-step="diagnosis"><span class="node-dot">5</span><span class="node-copy"><small>DEPOIS</small><strong>Avaliação e diagnóstico</strong><em>Aguardando</em></span></button>
 <button class="timeline-node future n6" data-step="followup"><span class="node-dot">6</span><span class="node-copy"><small>ETAPA FINAL</small><strong>Plano de acompanhamento</strong><em>Aguardando</em></span></button>
 </div>
-</article>
-<aside aria-live="polite" class="detail-panel">
+<section class="detail-panel" id="patient-stage-detail" aria-labelledby="patient-stage-detail-title" hidden>
 <div class="panel-accent"></div>
-<div class="detail-top"><span class="eyebrow teal">ETAPA SELECIONADA</span><span class="status-pill scheduled">Agendado</span></div>
-<h2 class="detail-title">Eletrocardiograma</h2>
+<div class="detail-top">
+<div class="detail-heading"><span class="eyebrow teal">ETAPA SELECIONADA</span><span class="status-pill scheduled">Agendado</span></div>
+<button class="ghost-button" id="close-patient-stage-detail" type="button">Fechar detalhes</button>
+</div>
+<h2 class="detail-title" id="patient-stage-detail-title" tabindex="-1">Eletrocardiograma</h2>
 <p class="detail-summary">Exame que registra a atividade elétrica do coração e ajuda na avaliação cardiológica.</p>
 <div class="detail-list">
 <div><span class="detail-icon">▣</span><span><small>Data prevista ou realizada</small><strong>24 de setembro</strong></span></div>
@@ -189,7 +191,8 @@
 <div class="pending-box"><div class="pending-title"><span>!</span><strong>Antes de ir</strong></div><p>Leve um documento com foto e chegue com 15 minutos de antecedência.</p></div>
 <p class="detail-source">Informações registradas pela equipe de saúde.</p>
 <footer>Dados sintéticos · Salvos no servidor</footer>
-</aside>
+</section>
+</article>
 </div>
 <section class="journey-referrals" id="patient-referrals-availability" aria-label="Próximas etapas"></section>
 <section aria-labelledby="patient-referrals-title" class="journey-referrals" id="patient-referrals" hidden>
