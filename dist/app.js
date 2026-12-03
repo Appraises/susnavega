@@ -74,6 +74,7 @@ function closeMenu() {
 
 function showLogin() {
   closeNotifications();
+  document.querySelector('#help-dialog').close();
   document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
   document.querySelector('.prototype-shell').hidden = true;
@@ -779,7 +780,7 @@ document.querySelector('#login-form').addEventListener('submit', async (evento) 
   } finally { botao.disabled = false; }
 });
 
-document.querySelector('.logout-button').addEventListener('click', async () => {
+async function sairDaSessao() {
   try {
     await requisitarApi('/sair', 'POST', {});
     session = null; state = estadoVazio();
@@ -788,14 +789,19 @@ document.querySelector('.logout-button').addEventListener('click', async () => {
     document.querySelector('#login-password').value = '';
     document.querySelector('#login-identifier').focus();
   } catch (erro) { showToast('Não foi possível sair', erro.message); }
-});
+}
+document.querySelectorAll('[data-sair]').forEach((botao) => botao.addEventListener('click', sairDaSessao));
 
 menuButton.addEventListener('click', () => {
   const open = document.body.classList.toggle('menu-open');
+  if (open) closeNotifications();
   menuButton.setAttribute('aria-expanded', String(open));
   menuButton.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
 });
-document.querySelectorAll('.help-button').forEach((button) => button.addEventListener('click', () => showToast('Demonstração FLUXSUS', 'Entre com uma conta de demonstração. Para trocar de perfil, saia e acesse a outra conta.')));
+document.querySelectorAll('.help-button').forEach((botao) => botao.addEventListener('click', () => {
+  if (session?.role === 'patient') document.querySelector('#help-dialog').showModal();
+  else showToast('Demonstração FLUXSUS', 'Para trocar de perfil, saia e acesse a outra conta de demonstração.');
+}));
 
 document.querySelector('#search-button').addEventListener('click', () => renderSearch());
 document.querySelector('#search-previous').addEventListener('click', () => renderSearch(paginaDaBusca - 1));
@@ -944,7 +950,11 @@ referralForm.addEventListener('submit', async (evento) => {
   }
 });
 
-document.querySelector('#refresh-journey').addEventListener('click', async () => {
+async function atualizarPeloBotao(evento) {
+  if (evento.currentTarget.closest('.mobile-actions')) {
+    closeMenu();
+    menuButton.focus({ preventScroll: true });
+  }
   const situacao = document.querySelector('#refresh-status');
   try {
     if (await atualizarDados(true)) {
@@ -955,7 +965,8 @@ document.querySelector('#refresh-journey').addEventListener('click', async () =>
     situacao.textContent = 'Não foi possível atualizar';
     showToast('Atualização indisponível', erro.message);
   }
-});
+}
+document.querySelectorAll('[data-atualizar]').forEach((botao) => botao.addEventListener('click', atualizarPeloBotao));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarDados(); });
 document.querySelector('.form-summary').insertAdjacentHTML('beforeend', '<div class="info-box"><strong>Cenário sintético</strong><p>Cria uma jornada de exemplo com dois exames independentes e consulta condicionada aos dois.</p><button class="ghost-button" type="button" id="parallel-example">Criar exemplo com etapas paralelas</button></div>');
 document.querySelector('#parallel-example').addEventListener('click', async () => {
@@ -1034,6 +1045,7 @@ function renderNotifications() {
 }
 
 document.querySelector('.notification').addEventListener('click', () => {
+  closeMenu();
   notificationPanel.hidden = !notificationPanel.hidden;
   document.querySelector('.notification').setAttribute('aria-expanded', String(!notificationPanel.hidden));
   if (!notificationPanel.hidden) notificationPanel.querySelector('.notification-close').focus();
