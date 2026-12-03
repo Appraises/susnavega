@@ -34,6 +34,7 @@ jobs:
       - run: npm run verificar
       - run: npm run lint
       - run: npm test
+      - run: npm run desempenho
       - run: npm run build
       - uses: actions/upload-artifact@v6
         with:

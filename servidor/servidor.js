@@ -14,6 +14,11 @@ const { listarEncaminhamentos, listarOpcoes, salvarEncaminhamento } = require('.
 function criarAplicacao(banco, opcoes = {}) {
   const aplicacao = express();
   const tentativas = new Map();
+  const registrarLog = opcoes.registrarLog || ((registro) => {
+    const linha = JSON.stringify(registro);
+    if (registro.nivel === 'erro') console.error(linha);
+    else console.warn(linha);
+  });
   aplicacao.disable('x-powered-by');
   aplicacao.use((requisicao, resposta, proximo) => {
     resposta.set('X-Content-Type-Options', 'nosniff');
@@ -122,7 +127,19 @@ function criarAplicacao(banco, opcoes = {}) {
   aplicacao.use(express.static(join(__dirname, '../dist'), { dotfiles: 'deny', index: 'index.html' }));
   aplicacao.use((erro, requisicao, resposta, proximo) => {
     const codigo = erro.codigo || (erro.type === 'entity.too.large' ? 413 : erro.type === 'entity.parse.failed' ? 400 : 500);
-    if (codigo === 500) console.error('Falha no servidor:', erro.message);
+    if (codigo === 403 || codigo === 429 || codigo === 500) {
+      registrarLog({
+        nivel: codigo === 500 ? 'erro' : 'aviso',
+        evento: codigo === 500 ? 'erro_interno' : codigo === 429 ? 'limite_tentativas' : 'acesso_negado',
+        status: codigo,
+        metodo: requisicao.method,
+        caminho: requisicao.path,
+        usuarioId: requisicao.usuario?.id || null,
+        perfil: requisicao.usuario?.perfil || null,
+        motivo: erro.message,
+        em: new Date().toISOString()
+      });
+    }
     resposta.status(codigo).json({ mensagem: codigo === 500 ? 'Não foi possível concluir a operação.' : erro.message });
   });
   return aplicacao;

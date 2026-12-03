@@ -10,6 +10,7 @@
     "start": "node --env-file-if-exists=.env servidor/servidor.js",
     "dev": "node --env-file-if-exists=.env --watch servidor/servidor.js",
     "test": "node --test testes/*.test.js",
+    "desempenho": "node --env-file-if-exists=.env scripts/desempenho.js",
     "verificar": "node scripts/verificar.js",
     "lint": "eslint .",
     "build": "node scripts/empacotar.js"

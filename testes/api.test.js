@@ -9,7 +9,8 @@ const { criarAplicacao } = require('../servidor/servidor.js');
 const modelo = require('../dist/model.js');
 
 let banco, administrador, servidor, endereco;
-let profissional, paciente, outroPaciente, secretariado, outroSecretariado;
+let profissional, paciente, outroPaciente, secretariado, outroSecretariado, gestor;
+const logsServidor = [];
 const esquema = 'teste_' + randomUUID().replaceAll('-', '');
 
 function criarCliente() {
@@ -65,12 +66,13 @@ before(async () => {
   banco = criarConexao(url, { options: `-c search_path=${esquema}` });
   await prepararBanco(banco);
   await banco.query("INSERT INTO usuarios SELECT 'US-SEC-TEST','secretariado2@fluxsus.demo','Secretariado de teste','secretariado',NULL,sal,senha_hash FROM usuarios WHERE id='US-003'");
-  servidor = criarAplicacao(banco).listen(0, '127.0.0.1');
+  servidor = criarAplicacao(banco, { registrarLog: (registro) => logsServidor.push(registro) }).listen(0, '127.0.0.1');
   await new Promise((resolver) => servidor.once('listening', resolver));
   endereco = 'http://127.0.0.1:' + servidor.address().port;
   profissional = await acessar('profissional'); paciente = await acessar('paciente');
   outroPaciente = await acessar('pedro');
   secretariado = await acessar('secretariado'); outroSecretariado = await acessar('secretariado2');
+  gestor = await acessar('gestor');
 });
 
 after(async () => {
@@ -318,7 +320,7 @@ test('persistência: jornadas e sessões continuam disponíveis após reiniciar 
   await new Promise((resolver) => servidor.close(resolver));
   await banco.end();
   banco = criarConexao(process.env.TEST_DATABASE_URL, { options: `-c search_path=${esquema}` });
-  servidor = criarAplicacao(banco).listen(0, '127.0.0.1');
+  servidor = criarAplicacao(banco, { registrarLog: (registro) => logsServidor.push(registro) }).listen(0, '127.0.0.1');
   await new Promise((resolver) => servidor.once('listening', resolver));
   endereco = 'http://127.0.0.1:' + servidor.address().port;
   const recuperada = (await estado()).journeys.find((item) => item.id === jornada.id);
@@ -326,7 +328,8 @@ test('persistência: jornadas e sessões continuam disponíveis após reiniciar 
 });
 
 test('RF007: limita tentativas de login concorrentes e aceita acesso válido após falhas', async () => {
-  const servidorIsolado = criarAplicacao(banco).listen(0, '127.0.0.1');
+  const logsIsolados = [];
+  const servidorIsolado = criarAplicacao(banco, { registrarLog: (registro) => logsIsolados.push(registro) }).listen(0, '127.0.0.1');
   await new Promise((resolver) => servidorIsolado.once('listening', resolver));
   const enderecoIsolado = `http://127.0.0.1:${servidorIsolado.address().port}`;
 
@@ -348,7 +351,187 @@ test('RF007: limita tentativas de login concorrentes e aceita acesso válido ap�
     const respostas = await Promise.all(Array.from({ length: 20 }, () => entrarComSenha('senha-incorreta')));
     assert.equal(respostas.filter((codigo) => codigo === 401).length, 15);
     assert.equal(respostas.filter((codigo) => codigo === 429).length, 5);
+    assert.equal(logsIsolados.filter((item) => item.evento === 'limite_tentativas' && item.status === 429).length, 5);
   } finally {
     await new Promise((resolver) => servidorIsolado.close(resolver));
   }
+});
+
+test('RF008: busca paginada retorna até 10 registros por página sem repetição e recusa página inválida', async () => {
+  const inseridos = [];
+  try {
+    for (let indice = 1; indice <= 12; indice += 1) {
+      const numero = String(indice).padStart(2, '0');
+      const id = `PAC-PAG-${numero}`;
+      const nome = `Paciente Paginacao ${numero}`;
+      const cns = `90000000${numero}`;
+      const dados = { id, name: nome, shortName: nome, cns, birthDate: '1990-01-01', unit: 'Hospital Universitário' };
+      await banco.query('INSERT INTO pacientes VALUES ($1,$2,$3,$4)', [id, nome, cns, dados]);
+      inseridos.push(id);
+    }
+
+    const pagina1 = await profissional('/api/pacientes?busca=Paciente%20Paginacao&pagina=1');
+    assert.equal(pagina1.codigo, 200);
+    assert.equal(pagina1.conteudo.pagina, 1);
+    assert.equal(pagina1.conteudo.pacientes.length, 10);
+    assert.equal(pagina1.conteudo.temProxima, true);
+
+    const pagina2 = await profissional('/api/pacientes?busca=Paciente%20Paginacao&pagina=2');
+    assert.equal(pagina2.codigo, 200);
+    assert.equal(pagina2.conteudo.pagina, 2);
+    assert.equal(pagina2.conteudo.pacientes.length, 2);
+    assert.equal(pagina2.conteudo.temProxima, false);
+
+    const idsPagina1 = new Set(pagina1.conteudo.pacientes.map((item) => item.id));
+    for (const item of pagina2.conteudo.pacientes) assert.equal(idsPagina1.has(item.id), false);
+
+    assert.equal((await profissional('/api/pacientes?busca=Maria&pagina=0')).codigo, 422);
+    assert.equal((await profissional('/api/pacientes?busca=Maria&pagina=abc')).codigo, 422);
+  } finally {
+    if (inseridos.length) await banco.query('DELETE FROM pacientes WHERE id = ANY($1)', [inseridos]);
+  }
+});
+
+function criarBundleFhir(pacienteId, observacaoId, observacaoExtra = {}) {
+  return {
+    resourceType: 'Bundle',
+    type: 'collection',
+    entry: [
+      { resource: { resourceType: 'Patient', id: pacienteId } },
+      {
+        resource: {
+          resourceType: 'Observation',
+          id: observacaoId,
+          status: 'final',
+          subject: { reference: `Patient/${pacienteId}` },
+          code: { text: 'Hemograma sintético' },
+          effectiveDateTime: '2026-11-28',
+          valueString: 'Resultado sintético para teste automatizado.',
+          ...observacaoExtra
+        }
+      }
+    ]
+  };
+}
+
+test('RF006/RN02: importa Bundle FHIR R4 sintético sem vincular etapa e valida payload, duplicidade e acesso', async () => {
+  const obsId = `OBS-${randomUUID().slice(0, 8)}`;
+  const bundle = criarBundleFhir('PAC-001', obsId);
+
+  for (const cliente of [paciente, secretariado, gestor]) {
+    assert.equal((await cliente('/api/resultados', 'POST', { pacienteId: 'PAC-001', bundle })).codigo, 403);
+  }
+  assert.equal((await profissional('/api/resultados', 'POST', { pacienteId: 'PAC-002', bundle })).codigo, 422);
+  assert.equal((await profissional('/api/resultados', 'POST', {
+    pacienteId: 'PAC-001',
+    bundle: criarBundleFhir('PAC-001', `OBS-PRE-${randomUUID().slice(0, 6)}`, { status: 'preliminary' })
+  })).codigo, 422);
+
+  const importado = await profissional('/api/resultados', 'POST', { pacienteId: 'PAC-001', bundle });
+  assert.equal(importado.codigo, 201, JSON.stringify(importado.conteudo));
+  assert.equal(importado.conteudo.id, obsId);
+  assert.equal(importado.conteudo.patientId, 'PAC-001');
+  assert.equal(importado.conteudo.origin, 'Bundle FHIR sintético importado');
+
+  const duplicado = await profissional('/api/resultados', 'POST', { pacienteId: 'PAC-001', bundle });
+  assert.equal(duplicado.codigo, 409);
+
+  const reusos = await banco.query('SELECT COUNT(*) FROM reusos WHERE resultado_id=$1', [obsId]);
+  assert.equal(reusos.rows[0].count, '0');
+
+  const visaoProfissional = await estado(profissional, 'PAC-001');
+  assert.ok(visaoProfissional.results.some((item) => item.id === obsId));
+  const visaoPaciente = await estado(paciente, 'PAC-001');
+  assert.equal('results' in visaoPaciente, false);
+});
+
+test('RF006/RN02: confirmação explícita de reúso exige justificativa, mesmo paciente, versão atual e isola dados brutos', async () => {
+  const jornada = await criar([{ nome: 'Avaliação laboratorial', responsavel: 'Laboratório', preRequisitos: [] }], 'PAC-001');
+  const etapa = jornada.stages[0];
+  const obsMaria = `OBS-M-${randomUUID().slice(0, 8)}`;
+  const obsPedro = `OBS-P-${randomUUID().slice(0, 8)}`;
+
+  assert.equal((await profissional('/api/resultados', 'POST', { pacienteId: 'PAC-001', bundle: criarBundleFhir('PAC-001', obsMaria) })).codigo, 201);
+  assert.equal((await profissional('/api/resultados', 'POST', { pacienteId: 'PAC-002', bundle: criarBundleFhir('PAC-002', obsPedro) })).codigo, 201);
+
+  const caminho = `/api/jornadas/${jornada.id}/etapas/${etapa.id}/reuso`;
+  const payloadValido = { versao: jornada.versao, resultadoId: obsMaria, confirmado: true, motivo: 'Resultado recente compatível com a etapa.' };
+
+  for (const cliente of [paciente, secretariado, gestor]) {
+    assert.equal((await cliente(caminho, 'POST', payloadValido)).codigo, 403);
+  }
+  assert.equal((await profissional(caminho, 'POST', { ...payloadValido, confirmado: false })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { ...payloadValido, motivo: '   ' })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { ...payloadValido, resultadoId: obsPedro })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { ...payloadValido, versao: jornada.versao + 10 })).codigo, 409);
+
+  const confirmado = await profissional(caminho, 'POST', payloadValido);
+  assert.equal(confirmado.codigo, 201, JSON.stringify(confirmado.conteudo));
+
+  const visaoProfissional = await estado(profissional, 'PAC-001');
+  const jornadaProfissional = visaoProfissional.journeys.find((item) => item.id === jornada.id);
+  assert.equal(jornadaProfissional.versao, jornada.versao + 1);
+  assert.equal(jornadaProfissional.stages[0].status, 'Aguardando');
+  assert.equal(jornadaProfissional.stages[0].reusedResults.length, 1);
+  assert.equal(jornadaProfissional.stages[0].reusedResults[0].resultId, obsMaria);
+  assert.equal(jornadaProfissional.stages[0].reusedResults[0].reason, payloadValido.motivo);
+  assert.ok(visaoProfissional.events.some((item) => item.journeyId === jornada.id && item.type === 'result-reuse'));
+
+  const visaoPaciente = await estado(paciente, 'PAC-001');
+  const jornadaPaciente = visaoPaciente.journeys.find((item) => item.id === jornada.id);
+  assert.equal('reusedResults' in jornadaPaciente.stages[0], false);
+  assert.equal('results' in visaoPaciente, false);
+  assert.equal(visaoPaciente.events.some((item) => item.journeyId === jornada.id && item.type === 'result-reuse'), false);
+
+  const repetido = await profissional(caminho, 'POST', { ...payloadValido, versao: jornadaProfissional.versao });
+  assert.equal(repetido.codigo, 409);
+});
+
+test('STK06/RN04: indicadores da Gestão agregam sem dados clínicos individuais e bloqueiam demais rotas', async () => {
+  const resposta = await gestor('/api/indicadores');
+  assert.equal(resposta.codigo, 200);
+  assert.deepEqual(Object.keys(resposta.conteudo).sort(), ['encaminhamentos', 'gargalos', 'jornadas', 'pendencias']);
+  for (const lista of Object.values(resposta.conteudo)) {
+    assert.ok(Array.isArray(lista));
+    for (const item of lista) {
+      assert.deepEqual(Object.keys(item).sort(), ['quantidade', 'situacao']);
+      assert.equal(typeof item.situacao, 'string');
+      assert.equal(typeof item.quantidade, 'number');
+    }
+  }
+  const textoSerializado = JSON.stringify(resposta.conteudo);
+  assert.equal(textoSerializado.includes('Maria Costa'), false);
+  assert.equal(textoSerializado.includes('PAC-001'), false);
+
+  assert.equal((await paciente('/api/indicadores')).codigo, 403);
+  assert.equal((await secretariado('/api/indicadores')).codigo, 403);
+  assert.equal((await gestor('/api/avisos')).codigo, 403);
+  assert.equal((await gestor('/api/encaminhamentos')).codigo, 403);
+  assert.equal((await gestor('/api/pacientes?busca=Maria')).codigo, 403);
+});
+
+test('CQ-01: tentativas negadas (HTTP 403) geram log estruturado sem expor cookies ou parâmetros sensíveis', async () => {
+  logsServidor.length = 0;
+  assert.equal((await paciente('/api/estado?paciente=PAC-002')).codigo, 403);
+  assert.equal((await profissional('/api/jornadas', 'POST', {}, { Origin: 'https://outro-site.example' })).codigo, 403);
+
+  assert.equal(logsServidor.length, 2);
+  const [acessoCruzado, origemCruzada] = logsServidor;
+  assert.equal(acessoCruzado.nivel, 'aviso');
+  assert.equal(acessoCruzado.evento, 'acesso_negado');
+  assert.equal(acessoCruzado.status, 403);
+  assert.equal(acessoCruzado.metodo, 'GET');
+  assert.equal(acessoCruzado.caminho, '/api/estado');
+  assert.equal(acessoCruzado.usuarioId, 'US-001');
+  assert.equal(acessoCruzado.perfil, 'paciente');
+  assert.ok(Date.parse(acessoCruzado.em));
+
+  assert.equal(origemCruzada.evento, 'acesso_negado');
+  assert.equal(origemCruzada.status, 403);
+  assert.equal(origemCruzada.caminho, '/api/jornadas');
+
+  const serializado = JSON.stringify(logsServidor);
+  assert.equal(serializado.includes('fluxsus_p3_sessao'), false);
+  assert.equal(serializado.includes('123456'), false);
+  assert.equal(serializado.includes('PAC-002'), false);
 });
