@@ -100,10 +100,32 @@ function applySession() {
   document.querySelector('.profile-meta').textContent = session.label;
   document.querySelector('.header-profile .avatar').textContent = session.initials;
   document.querySelector('.session-role').textContent = session.label;
-  showScreen(manager ? 'manager-dashboard' : professional ? 'professional-search' : secretariat ? 'secretariat-referrals' : 'patient-home');
+  if (session.role === 'patient') restaurarTelaPaciente();
+  else showScreen(manager ? 'manager-dashboard' : professional ? 'professional-search' : 'secretariat-referrals');
 }
 
-function showScreen(id) {
+function restaurarTelaPaciente() {
+  const tela = history.state?.telaPaciente;
+  const jornada = tela?.pacienteId === state.patient.id ? findJourney(tela.jornadaId) : null;
+  patientJourneyId = jornada?.id;
+  patientStageId = jornada?.stages.some((etapa) => etapa.id === tela.etapaId) ? tela.etapaId : null;
+  showScreen(jornada ? 'patient-journey' : 'patient-home', { restaurando: true, encaminhamentoId: tela?.encaminhamentoId });
+}
+
+function registrarTelaPaciente(tela, { restaurando = false, encaminhamentoId = null } = {}) {
+  const jornadaId = tela === 'patient-journey' ? patientJourneyId : null;
+  const anterior = history.state?.telaPaciente;
+  const proximo = { pacienteId: state.patient.id, jornadaId, etapaId: jornadaId ? patientStageId : null, encaminhamentoId: jornadaId ? encaminhamentoId : null };
+  if (!restaurando && anterior?.pacienteId === proximo.pacienteId && anterior.jornadaId !== jornadaId) {
+    history.pushState({ telaPaciente: proximo }, '');
+  } else history.replaceState({ telaPaciente: proximo }, '');
+}
+
+window.addEventListener('popstate', () => {
+  if (session?.role === 'patient') restaurarTelaPaciente();
+});
+
+function showScreen(id, opcoes = {}) {
   if (!state.journeys.length && id === 'patient-journey') {
     id = 'patient-home';
     showToast('Nenhuma jornada', 'A equipe ainda não registrou uma jornada para você.');
@@ -122,7 +144,9 @@ function showScreen(id) {
   screens.forEach((screen) => screen.classList.toggle('active', screen.id === id));
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.screen === id));
   closeMenu();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (session.role === 'patient') registrarTelaPaciente(id, opcoes);
+  if (id === 'patient-journey' && rolarParaDetalhePaciente(opcoes.encaminhamentoId)) return;
+  window.scrollTo({ top: 0, behavior: movimentoDaRolagem() });
 }
 
 function renderPatientHome() {
@@ -147,21 +171,29 @@ function renderPatientHome() {
     </article>`;
   }).join('') : '<p class="empty-state">Nenhuma jornada nesta categoria.</p>';
 
-  const pendingJourney = active.find((journey) => Model.openPendings(journey).some((item) => item.owner === 'Paciente'));
-  const target = pendingJourney || active.find((journey) => Model.openPendings(journey).length) || active[0];
+  const emAcompanhamento = active.filter((journey) => Model.journeyStatus(journey) !== 'Suspensa');
+  const pendingJourney = emAcompanhamento.find((journey) => Model.openPendings(journey).some((item) => item.owner === 'Paciente'));
+  const target = pendingJourney || emAcompanhamento.find((journey) => Model.openPendings(journey).length) || active[0];
   const attention = section.querySelector('.attention-card');
   const button = attention.querySelector('button');
   if (target) {
-    const next = target.nextStep || Model.nextStep(target);
+    const acaoDoPaciente = pendingJourney && Model.openPendings(pendingJourney).find((item) => item.owner === 'Paciente');
+    const next = acaoDoPaciente
+      ? { ...acaoDoPaciente, kind: 'pending', title: acaoDoPaciente.action }
+      : target.nextStep || Model.nextStep(target);
     const hasPending = next.kind === 'pending';
     const patientAction = hasPending && next.owner === 'Paciente';
+    const etapa = target.stages.find((item) => item.id === next.stageId);
     attention.classList.toggle('is-calm', !hasPending);
     attention.querySelector('.attention-icon').textContent = hasPending ? '!' : '→';
     attention.querySelector('.eyebrow').textContent = patientAction ? 'PRECISA DA SUA ATENÇÃO' : hasPending ? 'PENDÊNCIA COM A EQUIPE' : ['paused', 'awaiting-completion'].includes(next.kind) ? 'SITUAÇÃO DA JORNADA' : 'PRÓXIMO PASSO';
     attention.querySelector('strong').textContent = hasPending ? patientAction ? next.title : `${next.owner}: ${next.title}` : next.kind === 'stage' ? `Próximo: ${next.title}` : next.title;
-    attention.querySelector('.attention-meta').textContent = hasPending ? `Motivo: ${next.reason} · Responsável: ${next.owner}` : target.title;
+    attention.querySelector('.attention-meta').textContent = hasPending
+      ? `Motivo: ${next.reason} · Responsável: ${next.owner}${next.dueDate ? ` · Prazo: ${dataPorExtenso(next.dueDate)}` : ''}`
+      : [target.title, etapa?.date && dataPorExtenso(etapa.date), etapa?.location].filter(Boolean).join(' · ');
     button.dataset.journeyId = target.id;
-    button.textContent = hasPending ? 'Ver pendência →' : 'Ver jornada →';
+    button.dataset.stageId = next.stageId || '';
+    button.textContent = hasPending ? 'Ver pendência →' : etapa ? 'Ver etapa →' : 'Ver jornada →';
     button.hidden = false;
   } else {
     attention.classList.add('is-calm');
@@ -310,6 +342,25 @@ function positionPatientDetail() {
   card.style.setProperty('--detail-space', `${extra}px`);
 }
 
+function movimentoDaRolagem() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+}
+
+function rolarParaDetalhePaciente(encaminhamentoId) {
+  const encaminhamento = encaminhamentoId && document.querySelector(`#patient-referrals [data-referral-id="${CSS.escape(encaminhamentoId)}"]`);
+  const painel = document.getElementById('patient-stage-detail');
+  if (!encaminhamento && painel.hidden) return false;
+
+  const foco = encaminhamento || painel.querySelector('.detail-title');
+  const ancorado = !encaminhamento && getComputedStyle(painel).position === 'absolute';
+  if (ancorado) positionPatientDetail();
+  foco.focus({ preventScroll: true });
+  (encaminhamento || (ancorado ? foco : painel)).scrollIntoView({
+    block: ancorado ? 'nearest' : 'start', behavior: movimentoDaRolagem()
+  });
+  return true;
+}
+
 function encaminhamentosDaJornada(jornadaId) {
   return (state.referrals || []).filter((item) => item.journey === jornadaId);
 }
@@ -334,7 +385,7 @@ function cartaoEncaminhamento(encaminhamento, administrativo = false) {
     Realizado: []
   };
   const podeAtualizar = administrativo && transicoes[encaminhamento.status]?.length;
-  return `<article class="referral-card">
+  return `<article class="referral-card" data-referral-id="${escaparHtml(encaminhamento.id)}" tabindex="-1">
     <div>
       <div class="referral-card-top"><span class="referral-code">${escaparHtml(encaminhamento.id)}</span><span class="status-pill ${classeSituacaoEncaminhamento(encaminhamento.status)}"><i></i>${escaparHtml(encaminhamento.status)}</span></div>
       <h3>${escaparHtml(encaminhamento.journeyTitle || 'Jornada de cuidado')}</h3>
@@ -695,7 +746,10 @@ document.addEventListener('click', async (event) => {
   const destination = event.target.closest('[data-screen]');
   if (destination) {
     if (destination.dataset.journeyId) {
-      if (destination.dataset.screen === 'patient-journey') { patientJourneyId = destination.dataset.journeyId; patientStageId = null; }
+      if (destination.dataset.screen === 'patient-journey') {
+        patientJourneyId = destination.dataset.journeyId;
+        patientStageId = destination.dataset.stageId || null;
+      }
       if (destination.dataset.screen === 'professional-manage') { professionalJourneyId = destination.dataset.journeyId; professionalStageId = null; }
     }
     showScreen(destination.dataset.screen);
@@ -705,23 +759,15 @@ document.addEventListener('click', async (event) => {
   if (patientNode) {
     patientStageId = patientStageId === patientNode.dataset.stageId ? null : patientNode.dataset.stageId;
     renderPatientDetail(findJourney(patientJourneyId));
-    if (patientStageId) {
-      const panel = document.getElementById('patient-stage-detail');
-      const reduzirMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const title = panel.querySelector('.detail-title');
-      const ancorado = getComputedStyle(panel).position === 'absolute';
-      title.focus({ preventScroll: true });
-      (ancorado ? title : panel).scrollIntoView({
-        block: ancorado ? 'nearest' : 'start',
-        behavior: reduzirMovimento ? 'auto' : 'smooth'
-      });
-    }
+    registrarTelaPaciente('patient-journey');
+    if (patientStageId) rolarParaDetalhePaciente();
     return;
   }
   if (event.target.closest('#close-patient-stage-detail')) {
     const selected = document.querySelector('#patient-journey .timeline-node[aria-expanded="true"]');
     patientStageId = null;
     renderPatientDetail(findJourney(patientJourneyId));
+    registrarTelaPaciente('patient-journey');
     selected?.focus();
     return;
   }
@@ -783,6 +829,7 @@ document.querySelector('#login-form').addEventListener('submit', async (evento) 
 async function sairDaSessao() {
   try {
     await requisitarApi('/sair', 'POST', {});
+    if (session?.role === 'patient') history.replaceState(null, '');
     session = null; state = estadoVazio();
     showLogin();
     document.querySelector('#login-identifier').value = '';
@@ -1074,9 +1121,10 @@ notificationPanel.addEventListener('click', async (evento) => {
       professionalStageId = aviso.stageId;
       showScreen('professional-manage');
     } else {
+      const encaminhamento = state.referrals.find((item) => item.id === aviso.referralId && item.journey === aviso.journeyId);
       patientJourneyId = aviso.journeyId;
-      patientStageId = aviso.stageId;
-      showScreen('patient-journey');
+      patientStageId = encaminhamento ? null : aviso.stageId;
+      showScreen('patient-journey', { encaminhamentoId: encaminhamento?.id });
     }
   } catch (erro) {
     showToast('Não foi possível abrir o aviso', erro.message);
