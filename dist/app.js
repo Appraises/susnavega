@@ -250,7 +250,7 @@ function renderPatientJourney() {
   situationBanner.hidden = !['Suspensa', 'Concluída', 'Aguardando conclusão'].includes(situation);
   situationBanner.classList.toggle('is-complete', situation !== 'Suspensa');
   if (!situationBanner.hidden) situationBanner.innerHTML = situation === 'Suspensa'
-    ? `<strong>Jornada suspensa pela equipe</strong>${escaparHtml(journey.situationReason || 'Aguarde a equipe de saúde informar a retomada.')}`
+    ? `<strong>Jornada suspensa pela equipe</strong>${journey.situationReason ? `Motivo: ${escaparHtml(journey.situationReason)}` : 'Aguarde a equipe de saúde informar a retomada.'}`
     : situation === 'Concluída' ? '<strong>Jornada concluída</strong>O acompanhamento desta jornada foi finalizado pela equipe.'
       : '<strong>Etapas concluídas</strong>A equipe ainda precisa confirmar formalmente a conclusão da jornada.';
 
