@@ -101,8 +101,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .notification-empty { margin: 8px 2px; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .secretariat-nav { margin-right: auto; }
 .help-button { border: 1px solid var(--line); background: white; padding: 8px 13px; color: var(--navy-900); border-radius: 10px; font-size: .8rem; font-weight: 700; }
-.mobile-help { display: none; }
+.mobile-actions { display: none; }
 .mobile-menu { display: none; width: 37px; height: 37px; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--navy-900); font-size: 1.15rem; }
+.help-dialog { width: min(440px, calc(100% - 28px)); max-height: 85vh; padding: 22px; border: 1px solid var(--line); border-radius: 16px; color: var(--navy-950); }
+.help-dialog::backdrop { background: rgba(10,30,42,.45); }
+.help-dialog h2 { margin: 0 0 12px; font-size: 1.2rem; }
+.help-dialog p { line-height: 1.55; }
 .screen { display: none; width: min(1180px, calc(100% - 64px)); margin: 0 auto; padding: 48px 0 72px; animation: screen-in .32s ease both; }
 .screen.active { display: block; }
 @keyframes screen-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
@@ -260,6 +264,7 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 #patient-stage-detail .pending-box + .detail-summary { margin-top: 14px; }
 #patient-stage-detail .panel-accent { border-radius: 20px 20px 0 0; }
 #patient-stage-detail-title { scroll-margin-top: 125px; }
+#patient-referrals .referral-card { scroll-margin-top: 130px; }
 .panel-accent { height: 5px; position: absolute; inset: 0 0 auto; background: linear-gradient(90deg, var(--teal-500), #65d8cf); }
 .detail-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 9px; }
 .detail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -454,7 +459,14 @@ input:disabled { color: #75858f; background: #eef3f5; }
 }
 
 @media (max-width: 820px) {
-  .mobile-menu { display: grid; }
+  .header-main { min-height: 63px; gap: 12px; }
+  .header-right { gap: 8px; }
+  .header-main .header-profile, .header-main .logout-button, .top-actions [data-atualizar], .top-actions .help-button { display: none; }
+  .mobile-menu { display: grid; width: 44px; height: 44px; }
+  .notification, .notification-close { min-width: 44px; min-height: 44px; }
+  .notification-panel { position: fixed; top: 64px; right: 14px; width: calc(100vw - 28px); }
+  .mobile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mobile-actions button { flex: 1 1 auto; min-height: 44px; }
   .header-navigation { display: none; flex-direction: column; align-items: stretch; gap: 13px; padding: 12px 0 18px; }
   body.menu-open .header-navigation { display: flex; }
   .header-nav { flex-direction: column; align-items: stretch; gap: 2px; }
@@ -471,24 +483,17 @@ input:disabled { color: #75858f; background: #eef3f5; }
 
 @media (max-width: 760px) {
   .topbar { padding: 0 15px; }
-  .header-main { min-height: 63px; }
-  .header-right { gap: 7px; }
-  .header-profile { padding-left: 9px; }
-  .profile-copy { display: none; }
-  .header-profile .avatar { width: 33px; height: 33px; border-radius: 10px; }
-  .logout-button { padding: 7px; }
-  .notification-panel { position: fixed; top: 64px; right: 14px; width: calc(100vw - 28px); }
-  .top-actions { gap: 3px; }
   .screen { width: min(100% - 28px, 680px); padding-top: 30px; }
   .page-heading, .journey-heading, .manage-heading { align-items: flex-start; flex-direction: column; }
   .manage-actions { width: 100%; justify-content: flex-start; }
   .quiet-badge { align-self: flex-start; }
   .attention-card { grid-template-columns: auto 1fr; }
-  .attention-card button { grid-column: 2; justify-self: start; padding: 0; }
+  .attention-card button { grid-column: 2; justify-self: start; min-height: 44px; padding: 0 6px; }
   .journey-grid { grid-template-columns: 1fr; }
   .insight-row { align-items: flex-start; flex-direction: column; gap: 14px; }
   .timeline-card { padding: 22px 16px; }
   #patient-stage-detail { position: relative; inset: auto; width: 100%; margin-top: 16px; scroll-margin-top: 76px; }
+  #patient-referrals .referral-card { scroll-margin-top: 76px; }
   #patient-stage-detail::before { display: none; }
   .timeline-header { gap: 12px; }
   .timeline-header h2 { font-size: 1.05rem; }
@@ -527,9 +532,8 @@ input:disabled { color: #75858f; background: #eef3f5; }
 
 @media (max-width: 460px) {
   .auth-accounts { grid-template-columns: 1fr; }
-  .top-actions .help-button { display: none; }
-  .mobile-help { display: block; align-self: flex-start; margin-left: 4px; }
   .brand-logo { width: 138px; height: 34px; }
+  .toast { right: 14px; left: 14px; min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

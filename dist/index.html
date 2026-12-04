@@ -46,7 +46,7 @@
 <div class="header-right">
 <div class="top-actions">
 
-<button class="ghost-button" id="refresh-journey" type="button" title="Atualizar dados">Atualizar</button>
+<button class="ghost-button" id="refresh-journey" data-atualizar type="button" title="Atualizar dados">Atualizar</button>
 <span id="refresh-status" role="status"></span>
 <div class="notification-wrap">
                   <button class="icon-button notification" type="button" aria-label="Notificações" aria-expanded="false" aria-controls="notification-panel">🔔<span>0</span></button>
@@ -61,7 +61,7 @@
 <span class="avatar">MC</span>
 <span class="profile-copy"><strong class="profile-name">Maria Costa</strong><small class="profile-meta">Paciente</small></span>
 </div>
-<button class="logout-button" type="button">Sair</button>
+<button class="logout-button" data-sair type="button">Sair</button>
 <button aria-controls="header-navigation" aria-expanded="false" aria-label="Abrir menu" class="mobile-menu" type="button">☰</button>
 </div>
 </div>
@@ -83,7 +83,11 @@
 </nav>
 
 
-<button class="mobile-help help-button">Ajuda</button>
+<div class="mobile-actions">
+<button class="ghost-button" type="button" data-atualizar>Atualizar</button>
+<button class="help-button" type="button">Ajuda</button>
+<button class="logout-button" type="button" data-sair>Sair</button>
+</div>
 <span class="session-indicator">Acesso demonstrativo · <strong class="session-role">Paciente</strong></span>
 </div>
 </header>
@@ -346,6 +350,13 @@
       <p>Etapa de destino: <strong id="reuse-destination"></strong></p>
       <form id="reuse-form"><label>Justificativa da associação<textarea id="reuse-reason" rows="3" required></textarea></label><label class="check-row"><input id="reuse-reviewed" type="checkbox" required /> Conferi paciente, tipo, data, origem e conteúdo do resultado.</label><p>A associação não altera o resultado original e não conclui a etapa.</p><p id="reuse-error" role="alert"></p><div class="modal-actions"><button class="ghost-button" id="reuse-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Confirmar associação</button></div></form>
     </dialog>
+<dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+<h2 id="help-title">Como acompanhar minha jornada</h2>
+<p>Em <strong>Minha jornada</strong>, abra uma etapa para conferir a data, o local e as orientações da equipe.</p>
+<p>Se aparecer <strong>Ação necessária</strong>, confira o que fazer e o prazo. Se a pendência estiver com a equipe, acompanhe a resposta pelo sino de notificações.</p>
+<p>Se tiver dúvidas sobre um atendimento ou exame, fale com o setor indicado nos detalhes da etapa.</p>
+<form method="dialog"><button class="primary-button" type="submit">Fechar</button></form>
+</dialog>
 <div aria-live="polite" class="toast" role="status"><span>✓</span><div><strong>Alteração salva</strong><small>A jornada foi atualizada com sucesso.</small></div></div>
 <script src="./model.js"></script>
 <script src="./formatacao.js"></script>
