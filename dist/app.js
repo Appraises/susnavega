@@ -77,7 +77,7 @@ function showLogin() {
   document.querySelector('#help-dialog').close();
   document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
-  document.querySelector('.prototype-shell').hidden = true;
+  document.querySelector('.app-shell').hidden = true;
   closeMenu();
   document.querySelector('.toast').classList.remove('show');
   document.querySelector('.notification span').textContent = '0';
@@ -87,7 +87,7 @@ function showLogin() {
 function applySession() {
   if (!session) { showLogin(); return; }
   document.querySelector('#auth-screen').hidden = true;
-  document.querySelector('.prototype-shell').hidden = false;
+  document.querySelector('.app-shell').hidden = false;
   const professional = session.role === 'professional';
   const secretariat = session.role === 'secretariat';
   const manager = session.role === 'manager';
@@ -1134,7 +1134,7 @@ notificationPanel.addEventListener('click', async (evento) => {
 });
 
 document.querySelector('#load-fhir-example').addEventListener('click', () => {
-  document.querySelector('#import-json').value = JSON.stringify({resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:state.patient.id}},{resource:{resourceType:'Observation',id:'RES-' + crypto.randomUUID(),status:'final',subject:{reference:'Patient/' + state.patient.id},code:{text:'Exame A (sintético)'},effectiveDateTime:'2026-11-01',valueString:'Documento sintético para demonstração acadêmica. Sem interpretação clínica.'}}]},null,2);
+  document.querySelector('#import-json').value = JSON.stringify({resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:state.patient.id}},{resource:{resourceType:'Observation',id:'RES-' + crypto.randomUUID(),status:'final',subject:{reference:'Patient/' + state.patient.id},code:{text:'Exame A (sintético)'},effectiveDateTime:'2026-11-01',valueString:'Resultado sintético para demonstração. Sem interpretação clínica.'}}]},null,2);
 });
 document.querySelector('#import-form').addEventListener('submit', async (evento) => {
   evento.preventDefault();

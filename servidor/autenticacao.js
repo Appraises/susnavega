@@ -5,6 +5,7 @@ const { promisify } = require('node:util');
 const { exigir, texto, permitir } = require('./validacao.js');
 const calcularSenha = promisify(scrypt);
 const DURACAO_SESSAO = 8 * 60 * 60;
+const PREFIXO_COOKIE = 'fluxsus_jornada_sessao=';
 
 function resumirToken(token) {
   return createHash('sha256').update(token).digest('hex');
@@ -25,7 +26,7 @@ async function entrar(banco, dados) {
 }
 
 function lerToken(requisicao) {
-  return (requisicao.headers.cookie || '').split(';').map((parte) => parte.trim()).find((parte) => parte.startsWith('fluxsus_p3_sessao='))?.slice('fluxsus_p3_sessao='.length) || '';
+  return (requisicao.headers.cookie || '').split(';').map((parte) => parte.trim()).find((parte) => parte.startsWith(PREFIXO_COOKIE))?.slice(PREFIXO_COOKIE.length) || '';
 }
 
 async function identificarUsuario(banco, requisicao) {
@@ -41,7 +42,7 @@ async function sair(banco, requisicao) {
 }
 
 function cookieSessao(token, seguro = false) {
-  return `fluxsus_p3_sessao=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? DURACAO_SESSAO : 0}${seguro ? '; Secure' : ''}`;
+  return `${PREFIXO_COOKIE}${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? DURACAO_SESSAO : 0}${seguro ? '; Secure' : ''}`;
 }
 
 function usuarioParaTela(usuario) {

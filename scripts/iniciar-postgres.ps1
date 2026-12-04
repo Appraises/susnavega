@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 $env:PGPASSWORD = 'fluxsus_demo'
 try {
-    foreach ($nomeBanco in @('fluxsus_p3', 'fluxsus_p3_test')) {
+    foreach ($nomeBanco in @('fluxsus', 'fluxsus_test')) {
         $existente = & "$PastaPostgres\psql.exe" -h 127.0.0.1 -p 55433 -U fluxsus -d postgres -Atc "SELECT datname FROM pg_database WHERE datname = '$nomeBanco'"
         if (!$existente) {
             & "$PastaPostgres\createdb.exe" -h 127.0.0.1 -p 55433 -U fluxsus $nomeBanco

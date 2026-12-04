@@ -30,7 +30,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .hidden { display: none !important; }
 [hidden] { display: none !important; }
 
-.prototype-shell { min-height: 100vh; }
+.app-shell { min-height: 100vh; }
 .main-area { min-width: 0; }
 .auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; background: radial-gradient(circle at 85% 10%, #daf5f1, transparent 37%), linear-gradient(145deg, #eef6f8, #f8fbfc); }
 .auth-panel { width: min(520px, 100%); padding: clamp(24px, 4vw, 42px); border: 1px solid var(--line); border-radius: 26px; background: white; box-shadow: var(--shadow); }

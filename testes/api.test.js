@@ -93,16 +93,16 @@ test('RF007: exige sessão, recusa senha inválida e encerra a sessão', async (
   assert.equal((await temporario('/api/estado')).codigo, 401);
 });
 
-test('isolamento das versões: o cookie da aplicação completa não autentica no recorte P3', async () => {
+test('sessão: somente o cookie de autenticação do FLUXSUS é aceito', async () => {
   const resposta = await fetch(endereco + '/api/entrar', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'paciente@fluxsus.demo', senha: '123456' })
   });
   assert.equal(resposta.status, 200);
   const cookie = resposta.headers.get('set-cookie').split(';')[0];
-  assert.match(cookie, /^fluxsus_p3_sessao=/);
-  const cookieOutraVersao = cookie.replace('fluxsus_p3_sessao=', 'fluxsus_sessao=');
-  assert.equal((await fetch(endereco + '/api/estado', { headers: { Cookie: cookieOutraVersao } })).status, 401);
+  assert.match(cookie, /^fluxsus_jornada_sessao=/);
+  const outroCookie = cookie.replace('fluxsus_jornada_sessao=', 'fluxsus_sessao=');
+  assert.equal((await fetch(endereco + '/api/estado', { headers: { Cookie: outroCookie } })).status, 401);
 });
 
 test('RN04: paciente não consulta outro paciente, busca cadastro ou cria jornada', async () => {
@@ -538,7 +538,7 @@ test('CQ-01: tentativas negadas (HTTP 403) geram log estruturado sem expor cooki
   assert.equal(origemCruzada.caminho, '/api/jornadas');
 
   const serializado = JSON.stringify(logsServidor);
-  assert.equal(serializado.includes('fluxsus_p3_sessao'), false);
+  assert.equal(serializado.includes('fluxsus_jornada_sessao'), false);
   assert.equal(serializado.includes('123456'), false);
   assert.equal(serializado.includes('PAC-002'), false);
 });

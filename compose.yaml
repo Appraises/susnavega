@@ -2,7 +2,7 @@ services:
   banco:
     image: postgres:18
     environment:
-      POSTGRES_DB: fluxsus_p3
+      POSTGRES_DB: fluxsus
       POSTGRES_USER: fluxsus
       POSTGRES_PASSWORD: fluxsus_demo
     ports:
@@ -10,7 +10,7 @@ services:
     volumes:
       - dados_postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fluxsus -d fluxsus_p3"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 10

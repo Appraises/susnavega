@@ -31,7 +31,7 @@
       stage('JN-2048-S6', 'Plano de acompanhamento', 'Aguardando', '', 'Equipe APS', 'UBS Centro', 'Definição das orientações e do acompanhamento após a avaliação.')
     ];
     cardiology[2].pending.push({
-      id: 'JN-2048-P1', status: 'Aberta', reason: 'Documento de identificação necessário',
+      id: 'JN-2048-PEND-01', status: 'Aberta', reason: 'Documento de identificação necessário',
       action: 'Leve um documento com foto no dia do exame.', owner: 'Paciente',
       dueDate: offsetDate(now, 7), createdAt: stamp
     });

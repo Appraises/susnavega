@@ -16,7 +16,7 @@
 <img alt="FLUXSUS" class="auth-logo" height="48" src="./assets/fluxsus-logo.svg" width="196"/>
 <span class="eyebrow teal">ACESSO DEMONSTRATIVO</span>
 <h1 id="auth-title">Entre para acompanhar a jornada</h1>
-<p>Escolha uma conta de demonstração. Este protótipo usa apenas dados sintéticos e não deve receber dados reais.</p>
+<p>Escolha uma conta de demonstração para conhecer o FLUXSUS.</p>
 <div aria-label="Contas de demonstração" class="auth-accounts">
 <button class="auth-account" data-demo-user="paciente@fluxsus.demo" type="button"><span class="avatar">MC</span><span><strong>Paciente</strong><small>Maria Costa</small></span></button>
 <button class="auth-account" data-demo-user="profissional@fluxsus.demo" type="button"><span class="avatar">CR</span><span><strong>Profissional</strong><small>Dra. Carla Reis</small></span></button>
@@ -33,10 +33,10 @@
 <p class="auth-error" hidden="" id="auth-error" role="alert"></p>
 <button class="primary-button auth-submit" type="submit">Entrar</button>
 </form>
-<small class="auth-disclaimer">Acesso acadêmico com dados sintéticos salvos no servidor.</small>
+<small class="auth-disclaimer">Use apenas dados sintéticos neste ambiente.</small>
 </div>
 </section>
-<div class="prototype-shell" hidden="">
+<div class="app-shell" hidden="">
 <main class="main-area">
 <header class="topbar">
 <div class="header-main">
@@ -117,7 +117,7 @@
 <h1 id="patient-home-title">Olá, Maria.</h1>
 <p>Acompanhe seus cuidados e veja o que precisa da sua atenção.</p>
 </div>
-<div class="quiet-badge">P3 · Dados sintéticos salvos no servidor</div>
+<div class="quiet-badge">Ambiente de demonstração · Dados sintéticos</div>
 </div>
 <div class="attention-card">
 <div class="attention-icon">!</div>
@@ -223,7 +223,7 @@
 </div>
 </div>
 </section>
-<section id="professional-import" class="screen professional-screen" aria-labelledby="import-title"><div class="page-heading"><div><span class="eyebrow teal">DADOS SINTÉTICOS · RF006</span><h1 id="import-title">Resultados sintéticos</h1><p>Importação pelo servidor de um recorte de Bundle FHIR R4. Sem conexão com sistemas hospitalares.</p></div></div><article class="flow-evidence"><h2>Receber resultado de demonstração</h2><p id="import-patient"></p><p>O exemplo usa Patient e Observation do paciente que está aberto na área profissional. Somente os campos usados nesta demonstração são conferidos; não há validação completa do padrão FHIR.</p><form id="import-form"><button type="button" class="ghost-button" id="load-fhir-example">Carregar exemplo sintético</button><label style="display:block;margin:20px 0">Conteúdo JSON<textarea id="import-json" rows="12" required style="display:block;width:100%;margin-top:12px;padding:15px;font:14px monospace;border:1px solid #a6bfca;border-radius:10px"></textarea></label><button class="primary-button" type="submit">Validar campos e importar</button><p id="import-message" role="status"></p></form><div id="import-results"></div><p>Importar um resultado não o associa a uma jornada. A associação exige consulta e confirmação do profissional na gestão da jornada.</p></article></section>
+<section id="professional-import" class="screen professional-screen" aria-labelledby="import-title"><div class="page-heading"><div><span class="eyebrow teal">DADOS SINTÉTICOS</span><h1 id="import-title">Resultados sintéticos</h1><p>Importação manual de um Bundle FHIR R4 sintético.</p></div></div><article class="flow-evidence"><h2>Receber resultado de demonstração</h2><p id="import-patient"></p><p>O exemplo usa os recursos Patient e Observation do paciente aberto na área profissional. A importação verifica os campos usados pelo FLUXSUS.</p><form id="import-form"><button type="button" class="ghost-button" id="load-fhir-example">Carregar exemplo sintético</button><label style="display:block;margin:20px 0">Conteúdo JSON<textarea id="import-json" rows="12" required style="display:block;width:100%;margin-top:12px;padding:15px;font:14px monospace;border:1px solid #a6bfca;border-radius:10px"></textarea></label><button class="primary-button" type="submit">Validar campos e importar</button><p id="import-message" role="status"></p></form><div id="import-results"></div><p>Para associar um resultado à jornada, o profissional precisa revisar e confirmar o vínculo na gestão da jornada.</p></article></section>
 <section aria-labelledby="professional-history-title" class="screen professional-screen" id="professional-history">
 <div class="breadcrumb"><button data-screen="professional-search">← Busca</button><span>/</span><span>Maria da Conceição Costa</span></div>
 <div class="patient-header">
