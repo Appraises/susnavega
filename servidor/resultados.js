@@ -7,7 +7,7 @@ async function importarResultado(conexao, usuario, dados) {
   permitir(usuario, 'profissional');
   const pacote = dados.bundle;
   exigir(pacote?.resourceType === 'Bundle' && pacote.type === 'collection' && Array.isArray(pacote.entry), 'Informe um Bundle collection com Patient e Observation.');
-  exigir(pacote.entry.length === 2, 'Este recorte recebe exatamente um Patient e uma Observation.');
+  exigir(pacote.entry.length === 2, 'Envie exatamente um recurso Patient e um recurso Observation.');
   const paciente = pacote.entry.find((entrada) => entrada?.resource?.resourceType === 'Patient')?.resource;
   const observacao = pacote.entry.find((entrada) => entrada?.resource?.resourceType === 'Observation')?.resource;
   exigir(paciente?.id && observacao?.subject?.reference === `Patient/${paciente.id}`, 'Paciente e referência do resultado devem corresponder.');

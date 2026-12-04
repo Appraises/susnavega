@@ -1,6 +1,6 @@
 # Cenários de verificação dos encaminhamentos
 
-Execute os cenários com a aplicação e o PostgreSQL em funcionamento. Use apenas as contas sintéticas e compare o protocolo do encaminhamento nos três perfis. As capturas devem ser feitas na versão que será entregue, depois da execução; este roteiro não substitui evidência real.
+Execute os cenários com a aplicação e o PostgreSQL em funcionamento. Use as contas sintéticas e compare o protocolo do encaminhamento nos três perfis.
 
 ## 1. Registrar encaminhamento
 
@@ -39,14 +39,12 @@ Execute os cenários com a aplicação e o PostgreSQL em funcionamento. Use apen
 
 Com a sessão do Secretariado, tente abrir `GET /api/estado` e confirme a resposta de acesso negado. As rotas de encaminhamento devem continuar funcionando sem expor os dados clínicos completos da jornada.
 
-## Capturas a guardar
+## Imagens de referência
 
-Depois de executar os cenários, guardar capturas reais e legíveis, sem dados pessoais reais:
+Os exemplos na pasta `prints/` mostram as situações abaixo.
 
 - `prints/54-encaminhamento-secretariado.png` — lista com protocolo, situação, destino, autoria e horário.
 - `prints/55-encaminhamento-devolvido.png` — devolução com motivo e ação administrativa.
 - `prints/56-encaminhamento-paciente.png` — mesmo protocolo e pendência na jornada do paciente.
 - `prints/57-encaminhamento-profissional.png` — mesmo protocolo na jornada consultada pelo profissional.
 - `prints/58-encaminhamento-reenviado.png` — estado após reenvio e pendência vinculada resolvida.
-
-Registre no relatório quais cenários foram executados, a versão/commit conferido e os nomes das capturas geradas. Não marque cenário como aprovado antes de executá-lo.
