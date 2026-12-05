@@ -20,6 +20,8 @@ function criarAplicacao(banco, opcoes = {}) {
     else console.warn(linha);
   });
   aplicacao.disable('x-powered-by');
+  // Atrás do proxy HTTPS da hospedagem, o protocolo real chega em X-Forwarded-Proto.
+  if (opcoes.confiarProxy) aplicacao.set('trust proxy', 1);
   aplicacao.use((requisicao, resposta, proximo) => {
     resposta.set('X-Content-Type-Options', 'nosniff');
     resposta.set('Referrer-Policy', 'same-origin');
@@ -148,8 +150,11 @@ function criarAplicacao(banco, opcoes = {}) {
 async function iniciarServidor() {
   const banco = criarConexao();
   await prepararBanco(banco);
-  const aplicacao = criarAplicacao(banco, { cookieSeguro: process.env.COOKIE_SEGURO === 'true' });
-  const porta = Number(process.env.PORTA || 4175);
+  const aplicacao = criarAplicacao(banco, {
+    cookieSeguro: process.env.COOKIE_SEGURO === 'true',
+    confiarProxy: process.env.CONFIAR_PROXY === 'true'
+  });
+  const porta = Number(process.env.PORTA || process.env.PORT || 4175);
   const endereco = process.env.ENDERECO || '127.0.0.1';
   const servidor = aplicacao.listen(porta, endereco, () => console.log(`FLUXSUS disponível em http://${endereco}:${porta}`));
   servidor.on('error', async (erro) => { console.error('Não foi possível abrir a porta:', erro.message); await banco.end(); process.exitCode = 1; });
