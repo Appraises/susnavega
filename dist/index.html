@@ -8,7 +8,7 @@
 <meta content="FLUXSUS para acompanhamento de jornadas de cuidado com dados sintéticos." name="description"/>
 <title>FLUXSUS — Jornadas de cuidado</title>
 <link href="./assets/fluxsus-symbol.svg" rel="icon" type="image/svg+xml"/>
-<link href="./styles.css?v=fluxsus-access-20261018" rel="stylesheet"/>
+<link href="./styles.css?v=fluxsus-etapas-iniciais" rel="stylesheet"/>
 </head>
 <body>
 <main aria-labelledby="auth-title" class="auth-shell" id="auth-screen">
@@ -258,7 +258,32 @@
 <div class="form-grid"><label>Paciente<input disabled="" value="Maria da Conceição Costa"/></label><label>Tipo de jornada<select id="journey-type" required=""><option value="">Selecione</option><option selected="">Acompanhamento especializado</option><option>Exames e diagnóstico</option><option>Tratamento continuado</option></select></label><label class="full">Nome da jornada<input id="journey-name" required="" value="Acompanhamento endocrinológico"/></label><label class="full">Objetivo do acompanhamento<textarea id="journey-objective" required="" rows="2">Acompanhar os exames e a consulta especializada para definir a conduta.</textarea></label><label>Data de início<input id="journey-start" required="" type="date"/></label><label>Unidade responsável<select id="journey-unit" required=""><option selected="">Hospital Universitário</option></select></label></div>
 <div class="form-divider"></div>
 <div class="form-section"><span class="section-number">2</span><div><h2>Etapas iniciais</h2><p>Organize o percurso previsto para o paciente.</p></div></div>
-<div class="stage-builder"><div class="stage-row"><span>1</span><input aria-label="Nome da etapa 1" class="stage-name" required="" value="Avaliação inicial no hospital"/><select aria-label="Responsável pela etapa 1" class="stage-owner"><option selected="">Equipe hospitalar</option><option>Laboratório</option><option>Especialista</option><option>Secretariado</option></select><button aria-label="Mover etapa para baixo" class="move-stage" title="Mover etapa para baixo" type="button">↓</button></div><div class="stage-row"><span>2</span><input aria-label="Nome da etapa 2" class="stage-name" required="" value="Exames laboratoriais"/><select aria-label="Responsável pela etapa 2" class="stage-owner"><option>Equipe hospitalar</option><option selected="">Laboratório</option><option>Especialista</option><option>Secretariado</option></select><button aria-label="Mover etapa para baixo" class="move-stage" title="Mover etapa para baixo" type="button">↓</button></div><div class="stage-row"><span>3</span><input aria-label="Nome da etapa 3" class="stage-name" required="" value="Consulta com especialista"/><select aria-label="Responsável pela etapa 3" class="stage-owner"><option>Equipe hospitalar</option><option>Laboratório</option><option selected="">Especialista</option><option>Secretariado</option></select><button aria-label="Mover etapa para baixo" class="move-stage" title="Mover etapa para baixo" type="button">↓</button></div><button class="add-stage" type="button">＋ Adicionar etapa</button></div>
+<div class="stage-builder">
+  <p class="stage-instructions">Arraste pela alça ou use as setas para mudar a ordem.</p>
+  <button class="add-stage" type="button">＋ Adicionar etapa</button>
+  <p class="stage-status" role="status"></p>
+</div>
+<template id="stage-template">
+  <div class="stage-row">
+    <div class="stage-toolbar">
+      <span class="stage-grip" aria-hidden="true">⠿</span>
+      <span class="stage-number"></span>
+      <div class="stage-actions">
+        <button type="button" data-stage-action="subir" title="Mover para cima">↑</button>
+        <button type="button" data-stage-action="descer" title="Mover para baixo">↓</button>
+        <button type="button" data-stage-action="remover">Remover</button>
+      </div>
+    </div>
+    <div class="stage-fields">
+      <label>Nome da etapa<input class="stage-name" required></label>
+      <label>Responsável<select class="stage-owner"><option>Equipe hospitalar</option><option>Laboratório</option><option>Especialista</option><option>Secretariado</option></select></label>
+    </div>
+    <fieldset class="dependencias-etapa">
+      <legend>Pré-requisitos</legend>
+      <div class="stage-prerequisites"></div>
+    </fieldset>
+  </div>
+</template>
 <div class="form-actions"><button class="ghost-button" data-screen="professional-history" type="button">Cancelar</button><button class="primary-button" type="submit">Criar jornada</button></div>
 </form>
 </div>
