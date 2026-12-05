@@ -8,7 +8,7 @@
 <meta content="FLUXSUS para acompanhamento de jornadas de cuidado com dados sintéticos." name="description"/>
 <title>FLUXSUS — Jornadas de cuidado</title>
 <link href="./assets/fluxsus-symbol.svg" rel="icon" type="image/svg+xml"/>
-<link href="./styles.css?v=fluxsus-etapas-iniciais" rel="stylesheet"/>
+<link href="./styles.css?v=fluxsus-confirmar-remocao" rel="stylesheet"/>
 </head>
 <body>
 <main aria-labelledby="auth-title" class="auth-shell" id="auth-screen">
@@ -377,6 +377,14 @@
       <p>Etapa de destino: <strong id="reuse-destination"></strong></p>
       <form id="reuse-form"><label>Justificativa da associação<textarea id="reuse-reason" rows="3" required></textarea></label><label class="check-row"><input id="reuse-reviewed" type="checkbox" required /> Conferi paciente, tipo, data, origem e conteúdo do resultado.</label><p>A associação não altera o resultado original e não conclui a etapa.</p><p id="reuse-error" role="alert"></p><div class="modal-actions"><button class="ghost-button" id="reuse-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Confirmar associação</button></div></form>
     </dialog>
+<dialog id="stage-remove-dialog" class="stage-remove-dialog" aria-labelledby="stage-remove-title" aria-describedby="stage-remove-message">
+<h2 id="stage-remove-title">Remover etapa?</h2>
+<p id="stage-remove-message">Quer remover <strong id="stage-remove-name"></strong> da jornada? <span id="stage-remove-dependencies" hidden>Ela também será retirada dos pré-requisitos das outras etapas.</span></p>
+<form method="dialog" class="modal-actions">
+<button class="ghost-button" type="submit" value="cancelar" autofocus>Cancelar</button>
+<button class="primary-button" type="submit" value="remover">Remover etapa</button>
+</form>
+</dialog>
 <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
 <h2 id="help-title">Como acompanhar minha jornada</h2>
 <p>Em <strong>Minha jornada</strong>, abra uma etapa para conferir a data, o local e as orientações da equipe.</p>
