@@ -1,4 +1,4 @@
-# FLUXSUS — Produto P4
+# FLUXSUS — Produto P4 (v1.1.0)
 
 O fluxo principal demonstra uma jornada compartilhada entre profissional e paciente. O profissional localiza o paciente, cria uma jornada, atualiza etapas e registra ou resolve uma pendência. O paciente consulta os mesmos dados em outra sessão. O PostgreSQL guarda as alterações e o histórico com autoria e horário.
 
@@ -17,7 +17,7 @@ O servidor usa Node.js, Express e PostgreSQL. A interface em HTML, CSS e JavaScr
 - Suspensão, conclusão e reabertura pelo profissional, preservando etapas e exigindo justificativa.
 - Histórico gravado na mesma transação das alterações e proteção contra edição de versão desatualizada (HTTP 409).
 
-O P4 inclui busca paginada, atualização da jornada sob demanda, etapas com pré-requisitos configuráveis, avisos por destinatário, importação e reúso de resultados sintéticos e painel de Gestão. As evidências devem ser vinculadas à versão final após o ensaio da demonstração.
+O P4 inclui busca paginada, atualização da jornada sob demanda, etapas com pré-requisitos configuráveis, avisos por destinatário, importação e reúso de resultados sintéticos e painel de Gestão. A versão publicada roda em https://fluxsus-production.up.railway.app, atualizada a cada merge na `main`. As capturas da versão final estão em `prints/` (índice em `prints/README.md`).
 
 ## Preparar e executar no Windows
 
@@ -107,10 +107,13 @@ O roteiro detalhado de encaminhamentos, com os pontos a conferir e as capturas d
 - `testes/`: testes de API com PostgreSQL real.
 - `scripts/`: PostgreSQL local, verificação de sintaxe e empacotamento.
 - `.github/workflows/`: CI do incremento.
-- `docs/escopo-p3.md`: cobertura, limitações e trabalho reservado para o P4.
+- `docs/escopo.md`: perfis, funcionalidades e limites do escopo.
+- `docs/hospedagem.md`: publicação no Render e no Railway.
+- `docs/ct02-auditoria-acessibilidade.md`: verificação de acessibilidade do CT02.
+- `prints/`: capturas da versão final e registros históricos.
 
 ## Limites desta versão
 
 O adaptador recebe um recorte sintético de Bundle FHIR com um `Patient` e uma `Observation`. A associação à etapa exige confirmação do profissional. Os avisos são consultados dentro do aplicativo.
 
-Os dados são acadêmicos e sintéticos, sem conexão com hospitais. Não foram comprovadas metas de desempenho, acessibilidade ou benefícios clínicos. Não há hospedagem pública, Gov.br/OIDC, cancelamento de jornada, migrações versionadas nem implantação automática.
+Os dados são acadêmicos e sintéticos, sem conexão com hospitais. O desempenho foi medido apenas em ensaio local de API (`npm run desempenho`). A acessibilidade foi verificada com teclado e axe-core, mas falta a passada com leitor de tela real (CT02), e não houve avaliação com participantes. Não foram comprovados benefícios clínicos. Não há Gov.br/OIDC, cancelamento de jornada nem migrações versionadas. A hospedagem pública no Railway é uma demonstração acadêmica com dados sintéticos.
