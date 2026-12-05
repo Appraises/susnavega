@@ -8,6 +8,8 @@ const modal = document.getElementById('update-modal');
 const situationModal = document.getElementById('situation-modal');
 const referralModal = document.getElementById('referral-modal');
 const createForm = document.getElementById('create-journey-form');
+const editorEtapas = createForm.querySelector('.stage-builder');
+const adicionarEtapa = editorEtapas.querySelector('.add-stage');
 const updateForm = document.getElementById('update-form');
 const situationForm = document.getElementById('situation-form');
 const referralForm = document.getElementById('referral-form');
@@ -546,16 +548,47 @@ function renderAll() {
   document.querySelector('#import-patient').textContent = 'Paciente selecionado: ' + state.patient.name + ' · ' + state.patient.id;
 }
 
-function renumberStages() {
-  const rows = [...document.querySelectorAll('.stage-row')];
-  rows.forEach((row, index) => {
-    row.querySelector('span').textContent = String(index + 1);
-    row.querySelector('.stage-name').setAttribute('aria-label', `Nome da etapa ${index + 1}`);
-    row.querySelector('.stage-owner').setAttribute('aria-label', `Responsável pela etapa ${index + 1}`);
-    row.querySelector('.move-stage').disabled = index === rows.length - 1;
+function listarEtapas() {
+  return [...editorEtapas.querySelectorAll('.stage-row')];
+}
+
+function criarLinhaEtapa(nome = '', responsavel = 'Equipe hospitalar') {
+  const linha = document.querySelector('#stage-template').content.firstElementChild.cloneNode(true);
+  linha.dataset.chave = crypto.randomUUID();
+  linha.dataset.preRequisitoInicial = listarEtapas().at(-1)?.dataset.chave || '';
+  linha.querySelector('.stage-name').value = nome;
+  linha.querySelector('.stage-owner').value = responsavel;
+  adicionarEtapa.before(linha);
+  return linha;
+}
+
+function renumerarEtapas() {
+  const linhas = listarEtapas();
+  linhas.forEach((linha, indice) => {
+    const numero = indice + 1;
+    linha.querySelector('.stage-number').textContent = `Etapa ${numero}`;
+    linha.querySelector('.stage-name').setAttribute('aria-label', `Nome da etapa ${numero}`);
+    linha.querySelector('.stage-owner').setAttribute('aria-label', `Responsável pela etapa ${numero}`);
+    linha.querySelector('.dependencias-etapa').setAttribute('aria-label', `Pré-requisitos da etapa ${numero}`);
+    const subir = linha.querySelector('[data-stage-action="subir"]');
+    const descer = linha.querySelector('[data-stage-action="descer"]');
+    const remover = linha.querySelector('[data-stage-action="remover"]');
+    subir.setAttribute('aria-label', `Mover etapa ${numero} para cima`);
+    descer.setAttribute('aria-label', `Mover etapa ${numero} para baixo`);
+    remover.setAttribute('aria-label', `Remover etapa ${numero}`);
+    subir.disabled = indice === 0;
+    descer.disabled = numero === linhas.length;
+    remover.disabled = linhas.length === 1;
   });
   atualizarPreRequisitos();
   renderCreateSummary();
+}
+
+function moverEtapa(linha, destino, depois) {
+  if (depois) destino.after(linha);
+  else destino.before(linha);
+  renumerarEtapas();
+  editorEtapas.querySelector('.stage-status').textContent = `Etapa movida para a posição ${listarEtapas().indexOf(linha) + 1}.`;
 }
 
 function togglePendingFields() {
@@ -876,33 +909,76 @@ document.querySelector('#patient-search').addEventListener('input', () => {
 });
 document.querySelector('#patient-search').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); renderSearch(); } });
 
-document.querySelector('.add-stage').addEventListener('click', () => {
-  const rows = document.querySelectorAll('.stage-row');
-  if (rows.length >= 6) { showToast('Limite da demonstração', 'Esta trilha comporta até 6 etapas.'); return; }
-  const row = document.createElement('div');
-  row.className = 'stage-row';
-  row.innerHTML = '<span></span><input class="stage-name" placeholder="Nome da etapa" required /><select class="stage-owner"><option>Equipe hospitalar</option><option>Laboratório</option><option>Especialista</option><option>Secretariado</option></select><button type="button" class="move-stage" aria-label="Mover etapa para baixo" title="Mover etapa para baixo">↓</button>';
-  document.querySelector('.stage-builder').insertBefore(row, document.querySelector('.add-stage'));
-  renumberStages();
-  row.querySelector('input').focus();
+adicionarEtapa.addEventListener('click', () => {
+  if (listarEtapas().length >= 6) { showToast('Limite da demonstração', 'Esta trilha comporta até 6 etapas.'); return; }
+  const linha = criarLinhaEtapa();
+  renumerarEtapas();
+  linha.querySelector('.stage-name').focus();
 });
-document.querySelector('.stage-builder').addEventListener('click', (event) => {
-  const button = event.target.closest('.move-stage');
-  if (!button) return;
-  const row = button.closest('.stage-row');
-  const next = row.nextElementSibling;
-  if (next?.classList.contains('stage-row')) { next.after(row); renumberStages(); button.focus(); }
+editorEtapas.addEventListener('click', (evento) => {
+  const botao = evento.target.closest('[data-stage-action]');
+  if (!botao || botao.disabled) return;
+  const linha = botao.closest('.stage-row');
+  const linhas = listarEtapas();
+  const indice = linhas.indexOf(linha);
+  if (botao.dataset.stageAction === 'remover') {
+    linha.remove();
+    renumerarEtapas();
+    editorEtapas.querySelector('.stage-status').textContent = `Etapa ${indice + 1} removida.`;
+    (linhas[indice + 1] || linhas[indice - 1]).querySelector('.stage-name').focus();
+    return;
+  }
+  const descendo = botao.dataset.stageAction === 'descer';
+  moverEtapa(linha, linhas[indice + (descendo ? 1 : -1)], descendo);
+  (botao.disabled ? linha.querySelector('.stage-name') : botao).focus();
 });
+
+let arrasteEtapa;
+editorEtapas.addEventListener('pointerdown', (evento) => {
+  const alca = evento.target.closest('.stage-grip');
+  if (!alca || evento.button !== 0 || !evento.isPrimary || listarEtapas().length < 2) return;
+  evento.preventDefault();
+  const linha = alca.closest('.stage-row');
+  arrasteEtapa = { linha, ponteiro: evento.pointerId, destino: null, depois: false };
+  editorEtapas.setPointerCapture(evento.pointerId);
+  linha.classList.add('stage-dragging');
+});
+
+editorEtapas.addEventListener('pointermove', (evento) => {
+  if (arrasteEtapa?.ponteiro !== evento.pointerId) return;
+  const { linha, destino: anterior } = arrasteEtapa;
+  const alvo = document.elementFromPoint(evento.clientX, evento.clientY)?.closest('.stage-row');
+  const linhas = listarEtapas();
+  const destino = alvo !== linha && linhas.includes(alvo) ? alvo : null;
+  if (anterior === destino) return;
+  anterior?.classList.remove('stage-drop-before', 'stage-drop-after');
+  const depois = destino && linhas.indexOf(destino) > linhas.indexOf(linha);
+  destino?.classList.add(depois ? 'stage-drop-after' : 'stage-drop-before');
+  Object.assign(arrasteEtapa, { destino, depois });
+});
+
+function terminarArrasteEtapa(evento) {
+  if (arrasteEtapa?.ponteiro !== evento.pointerId) return;
+  const { linha, destino, depois } = arrasteEtapa;
+  arrasteEtapa = null;
+  linha.classList.remove('stage-dragging');
+  destino?.classList.remove('stage-drop-before', 'stage-drop-after');
+  if (evento.type === 'pointerup' && destino) moverEtapa(linha, destino, depois);
+}
+
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((tipo) => editorEtapas.addEventListener(tipo, terminarArrasteEtapa));
+
 createForm.addEventListener('input', renderCreateSummary);
 createForm.addEventListener('change', renderCreateSummary);
 createForm.addEventListener('submit', async (evento) => {
   evento.preventDefault();
   if (session?.role !== 'professional' || !createForm.reportValidity()) return;
   try {
-    const linhas = [...createForm.querySelectorAll('.stage-row')];
-    const etapas = linhas.map((linha, indice) => ({
+    const linhas = listarEtapas();
+    const etapas = linhas.map((linha) => ({
       nome: linha.querySelector('.stage-name').value, responsavel: linha.querySelector('.stage-owner').value,
-      preRequisitos: [...linha.querySelector('.pre-requisitos').selectedOptions].map((opcao) => linhas.findIndex((linha) => linha.dataset.chave === opcao.value))
+      preRequisitos: [...linha.querySelectorAll('.stage-prerequisites input:checked')]
+        .map((opcao) => linhas.findIndex((outra) => outra.dataset.chave === opcao.value))
     }));
     const criada = await salvarAlteracao('/jornadas', 'POST', {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
@@ -1066,29 +1142,40 @@ window.addEventListener('focus', () => atualizarDados());
 setInterval(atualizarDados, 8000);
 
 document.querySelector('#journey-start').value = Model.localDate(new Date());
-renumberStages();
+criarLinhaEtapa('Avaliação inicial no hospital');
+criarLinhaEtapa('Exames laboratoriais', 'Laboratório');
+criarLinhaEtapa('Consulta com especialista', 'Especialista');
+renumerarEtapas();
 const patientDetailObserver = new ResizeObserver(positionPatientDetail);
 patientDetailObserver.observe(document.querySelector('#patient-journey .timeline-canvas'));
 patientDetailObserver.observe(document.getElementById('patient-stage-detail'));
 iniciarAplicacao();
 
 function atualizarPreRequisitos() {
-  const linhas = [...document.querySelectorAll('.stage-row')];
-  linhas.forEach((linha) => { linha.dataset.chave ||= crypto.randomUUID(); });
-  linhas.forEach((linha, indice) => {
-    let seletor = linha.querySelector('.pre-requisitos');
-    const escolhas = seletor ? [...seletor.selectedOptions].map((opcao) => opcao.value) : indice ? [linhas[indice - 1].dataset.chave] : [];
-    if (!seletor) {
-      const rotulo = document.createElement('label');
-      rotulo.className = 'dependencias-etapa';
-      rotulo.innerHTML = 'Pré-requisitos <small>Sem seleção: etapa independente. Use Ctrl para selecionar mais de uma.</small><select class="pre-requisitos" multiple></select>';
-      linha.append(rotulo); seletor = rotulo.querySelector('select');
-    }
-    seletor.setAttribute('aria-label', 'Pré-requisitos da etapa ' + (indice + 1));
-    seletor.innerHTML = linhas.filter((outra) => outra !== linha).map((outra) => `<option value="${escaparHtml(outra.dataset.chave)}" ${escolhas.includes(outra.dataset.chave) ? 'selected' : ''}>${escaparHtml(outra.querySelector('.stage-name').value || 'Etapa ' + (linhas.indexOf(outra) + 1))}</option>`).join('');
+  const linhas = listarEtapas();
+  linhas.forEach((linha) => {
+    const lista = linha.querySelector('.stage-prerequisites');
+    const escolhas = [...lista.querySelectorAll('input:checked')].map((opcao) => opcao.value);
+    if (linha.dataset.preRequisitoInicial) escolhas.push(linha.dataset.preRequisitoInicial);
+    delete linha.dataset.preRequisitoInicial;
+    linha.querySelector('.dependencias-etapa').hidden = linhas.length === 1;
+    lista.innerHTML = linhas.map((outra, indice) => {
+      if (outra === linha) return '';
+      const chave = outra.dataset.chave;
+      const nome = outra.querySelector('.stage-name').value.trim() || `Etapa ${indice + 1}`;
+      return `<label><input type="checkbox" value="${chave}" ${escolhas.includes(chave) ? 'checked' : ''}><span>${escaparHtml(nome)}</span></label>`;
+    }).join('');
   });
 }
-createForm.addEventListener('change', (evento) => { if (evento.target.classList.contains('stage-name')) atualizarPreRequisitos(); });
+editorEtapas.addEventListener('input', (evento) => {
+  const campo = evento.target;
+  if (!campo.matches('.stage-name')) return;
+  const linha = campo.closest('.stage-row');
+  const nome = campo.value.trim() || linha.querySelector('.stage-number').textContent;
+  editorEtapas.querySelectorAll(`.stage-prerequisites input[value="${linha.dataset.chave}"] + span`).forEach((rotulo) => {
+    rotulo.textContent = nome;
+  });
+});
 
 function renderDisponibilidade(seletor, jornada) {
   const painel = document.querySelector(seletor);
