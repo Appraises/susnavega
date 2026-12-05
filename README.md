@@ -59,6 +59,8 @@ Contas sintéticas (senha `123456`):
 | Gestão | gestor@fluxsus.demo |
 | Outro paciente, sem jornada inicial | pedro@fluxsus.demo |
 
+Para publicar no Render ou no Railway, consulte [docs/hospedagem.md](docs/hospedagem.md).
+
 O Secretariado acessa somente as operações administrativas de encaminhamento. Ele não pode consultar os dados clínicos da jornada pela rota geral. A interface desta entrega liga o encaminhamento à jornada exibida ao paciente e ao profissional. O Gestor consulta apenas indicadores agregados.
 
 Rotas do Secretariado: `GET /api/encaminhamentos/opcoes` lista paciente, jornada e etapas disponíveis sem dados clínicos; `GET /api/encaminhamentos` lista os registros administrativos; `POST /api/encaminhamentos` registra uma solicitação; e `PUT /api/encaminhamentos/:id` atualiza a situação, devolve com motivo obrigatório ou reenvia. As alterações usam a versão da jornada e entram no histórico com autoria e horário.
