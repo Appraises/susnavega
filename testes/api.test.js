@@ -735,10 +735,13 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
   jornada = await jornadaAtual(jornada.id);
   assert.equal(jornada.stages[0].pending.length, 1);
   assert.equal(jornada.stages[0].pending[0].reason, atualizada.motivo);
+  // O Secretariado recebe o aviso sem o motivo clínico e com uma ação administrativa genérica.
+  const avisoAdministrativo = { reason: '', action: 'Conferir pendência atribuída ao Secretariado.' };
+  const conteudoPara = (cliente, conteudo) => ([secretariado, outroSecretariado].includes(cliente) ? { ...conteudo, ...avisoAdministrativo } : conteudo);
   for (const cliente of [paciente, outroProfissional, secretariado, outroSecretariado]) {
     const avisos = await avisosCom(cliente, 'Pendência atualizada');
     assert.equal(avisos.length, 1);
-    conferirConteudo(avisos[0], { reason: atualizada.motivo, action: atualizada.acao, owner: 'Secretariado', dueDate: '2026-12-12' });
+    conferirConteudo(avisos[0], conteudoPara(cliente, { reason: atualizada.motivo, action: atualizada.acao, owner: 'Secretariado', dueDate: '2026-12-12' }));
   }
   assert.deepEqual(await avisosDaJornada(profissional, jornada.id), []);
   assert.deepEqual(await avisosDaJornada(outroPaciente, jornada.id), []);
@@ -748,7 +751,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
   for (const cliente of [paciente, outroProfissional, secretariado, outroSecretariado]) {
     const avisos = await avisosCom(cliente, 'Pendência resolvida');
     assert.equal(avisos.length, 1);
-    conferirConteudo(avisos[0], { reason: atualizada.motivo, action: atualizada.acao, owner: 'Secretariado', status: 'Resolvida' });
+    conferirConteudo(avisos[0], conteudoPara(cliente, { reason: atualizada.motivo, action: atualizada.acao, owner: 'Secretariado', status: 'Resolvida' }));
     assert.ok(Date.parse(avisos[0].resolvedAt));
   }
 
