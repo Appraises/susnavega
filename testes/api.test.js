@@ -9,7 +9,7 @@ const { criarAplicacao } = require('../servidor/servidor.js');
 const modelo = require('../dist/model.js');
 
 let banco, administrador, servidor, endereco;
-let profissional, paciente, outroPaciente, secretariado, outroSecretariado, gestor;
+let profissional, outroProfissional, paciente, outroPaciente, secretariado, outroSecretariado, gestor;
 const logsServidor = [];
 const esquema = 'teste_' + randomUUID().replaceAll('-', '');
 
@@ -66,10 +66,12 @@ before(async () => {
   banco = criarConexao(url, { options: `-c search_path=${esquema}` });
   await prepararBanco(banco);
   await banco.query("INSERT INTO usuarios SELECT 'US-SEC-TEST','secretariado2@fluxsus.demo','Secretariado de teste','secretariado',NULL,sal,senha_hash FROM usuarios WHERE id='US-003'");
+  await banco.query("INSERT INTO usuarios SELECT 'US-PRO-TEST','profissional2@fluxsus.demo','Profissional de teste','profissional',NULL,sal,senha_hash FROM usuarios WHERE id='US-002'");
   servidor = criarAplicacao(banco, { registrarLog: (registro) => logsServidor.push(registro) }).listen(0, '127.0.0.1');
   await new Promise((resolver) => servidor.once('listening', resolver));
   endereco = 'http://127.0.0.1:' + servidor.address().port;
-  profissional = await acessar('profissional'); paciente = await acessar('paciente');
+  profissional = await acessar('profissional'); outroProfissional = await acessar('profissional2');
+  paciente = await acessar('paciente');
   outroPaciente = await acessar('pedro');
   secretariado = await acessar('secretariado'); outroSecretariado = await acessar('secretariado2');
   gestor = await acessar('gestor');
@@ -569,3 +571,204 @@ test('hospedagem: atrás de proxy HTTPS aceita a própria origem e continua recu
     await new Promise((resolver) => atrasDoProxy.close(resolver));
   }
 });
+async function jornadaAtual(id, cliente = profissional) {
+  return (await estado(cliente)).journeys.find((item) => item.id === id);
+}
+
+test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e histórico da situação', async () => {
+  let jornada = await criar();
+  const caminho = `/api/jornadas/${jornada.id}/situacao`;
+  const etapa = `/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`;
+  assert.equal((await profissional(etapa, 'PUT', dadosEtapa(jornada, 'Em andamento'))).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  const eventosSituacao = async () => (await estado()).events
+    .filter((evento) => evento.journeyId === jornada.id && evento.type === 'journey-situation');
+
+  // Recusas: perfil sem permissão, ação inválida, motivo ausente e transições fora da DEC07.
+  for (const cliente of [paciente, secretariado, gestor]) {
+    assert.equal((await cliente(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Teste' })).codigo, 403);
+  }
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'arquivar', motivo: 'Teste' })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender' })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: '   ' })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'reabrir', motivo: 'Teste' })).codigo, 409);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'concluir' })).codigo, 422);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao - 1, acao: 'suspender', motivo: 'Versão antiga' })).codigo, 409);
+  let atual = await jornadaAtual(jornada.id);
+  assert.equal(atual.situacao, 'Ativa');
+  assert.equal(atual.versao, jornada.versao);
+  assert.deepEqual(await eventosSituacao(), []);
+
+  // Ativa → Suspensa exige motivo; Suspensa recusa nova suspensão e conclusão.
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Aguardar exame externo' })).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal(jornada.situacao, 'Suspensa');
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Outra vez' })).codigo, 409);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'concluir' })).codigo, 409);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'reabrir' })).codigo, 422);
+
+  // Suspensa → Ativa com motivo; conclusão dispensa motivo e aceita pendência não impeditiva.
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'reabrir', motivo: 'Exame recebido' })).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  const pendencia = { motivo: 'Orientação de retorno', acao: 'Agendar retorno na APS', responsavel: 'Paciente', bloqueante: false };
+  assert.equal((await profissional(etapa, 'PUT', dadosEtapa(jornada, 'Concluído', { pendencia }))).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'concluir' })).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal(jornada.situacao, 'Concluída');
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'concluir' })).codigo, 409);
+  assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Teste' })).codigo, 409);
+
+  // Histórico: uma entrada por transição aceita, com origem, destino, motivo, autor e horário.
+  const historico = (await eventosSituacao()).sort((a, b) => a.at.localeCompare(b.at));
+  assert.deepEqual(historico.map((evento) => [evento.from, evento.to, evento.reason]), [
+    ['Ativa', 'Suspensa', 'Aguardar exame externo'],
+    ['Suspensa', 'Ativa', 'Exame recebido'],
+    ['Ativa', 'Concluída', '']
+  ]);
+  for (const evento of historico) {
+    assert.equal(evento.actorId, 'US-002');
+    assert.ok(Date.parse(evento.at));
+  }
+  assert.deepEqual((await estado(paciente)).events.filter((evento) => evento.journeyId === jornada.id && evento.type === 'journey-situation').length, 3);
+});
+
+test('CT06/RF013: data da solicitação própria, estados, motivo e resultado nas visões de paciente e profissional', async () => {
+  let jornada = await criar();
+  const etapa = jornada.stages[0];
+  const base = { jornadaId: jornada.id, etapaId: etapa.id, destino: 'Cardiologia', situacao: 'Solicitado' };
+  assert.equal((await secretariado('/api/encaminhamentos', 'POST', { ...base, versao: jornada.versao, data: '2026-12-10', dataSolicitacao: '2026-02-30' })).codigo, 422);
+  assert.equal((await secretariado('/api/encaminhamentos', 'POST', { ...base, versao: jornada.versao, data: '2026-12-10', dataSolicitacao: '28/11/2026' })).codigo, 422);
+  const criado = await secretariado('/api/encaminhamentos', 'POST', { ...base, versao: jornada.versao, data: '2026-12-10', dataSolicitacao: '2026-11-28' });
+  assert.equal(criado.codigo, 201, JSON.stringify(criado.conteudo));
+  const protocolo = criado.conteudo.id;
+
+  const conferirVisoes = async (esperado) => {
+    const lista = (await secretariado('/api/encaminhamentos')).conteudo.encaminhamentos;
+    const visoes = [lista.find((item) => item.id === protocolo)];
+    for (const cliente of [paciente, profissional]) visoes.push((await estado(cliente)).referrals.find((item) => item.id === protocolo));
+    for (const registro of visoes) {
+      assert.ok(registro);
+      assert.equal(registro.requestDate, '2026-11-28');
+      assert.equal(registro.date, '2026-12-10');
+      assert.equal(registro.destination, 'Cardiologia');
+      assert.equal(registro.stageId, etapa.id);
+      assert.equal(registro.journey, jornada.id);
+      assert.equal(registro.updatedBy, 'João Lima');
+      for (const [chave, valor] of Object.entries(esperado)) assert.equal(registro[chave], valor, chave);
+    }
+  };
+  await conferirVisoes({ status: 'Solicitado', reason: '' });
+  assert.equal((await estado(outroPaciente, 'PAC-002')).referrals.some((item) => item.id === protocolo), false);
+
+  // A data da solicitação não muda com a evolução do encaminhamento.
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Aguardando agendamento', dataSolicitacao: '2026-12-01' })).codigo, 200);
+  await conferirVisoes({ status: 'Aguardando agendamento', reason: '' });
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Realizado' })).codigo, 409);
+  assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Devolvido' })).codigo, 422);
+  assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Devolvido', motivo: 'Guia sem assinatura' })).codigo, 200);
+  await conferirVisoes({ status: 'Devolvido', reason: 'Guia sem assinatura', owner: 'Secretariado' });
+  // CT07: a devolução avisa paciente e equipe com jornada, etapa, motivo, ação, responsável, autor e horário.
+  for (const cliente of [paciente, profissional, outroSecretariado]) {
+    const avisos = (await avisosDaJornada(cliente, jornada.id)).filter((aviso) => aviso.title === 'Encaminhamento devolvido');
+    assert.equal(avisos.length, 1);
+    const [aviso] = avisos;
+    assert.equal(aviso.referralId, protocolo);
+    assert.equal(aviso.journeyTitle, 'Jornada de teste');
+    assert.equal(aviso.stageTitle, etapa.title);
+    assert.ok(aviso.patientName);
+    assert.equal(aviso.reason, 'Guia sem assinatura');
+    assert.ok(aviso.action);
+    assert.equal(aviso.owner, 'Secretariado');
+    assert.equal(aviso.actor, 'João Lima');
+    assert.ok(Date.parse(aviso.at));
+  }
+  assert.deepEqual((await avisosDaJornada(secretariado, jornada.id)).filter((aviso) => aviso.title === 'Encaminhamento devolvido'), []);
+  const evento = (await estado(paciente)).events.find((item) => item.type === 'referral' && item.protocol === protocolo && item.to === 'Devolvido');
+  assert.equal(evento.requestDate, '2026-11-28');
+  assert.equal(evento.from, 'Aguardando agendamento');
+
+  // Sem data informada, a solicitação assume o dia do cadastro.
+  jornada = await jornadaAtual(jornada.id);
+  const semData = await secretariado('/api/encaminhamentos', 'POST', { ...base, destino: 'Nefrologia', versao: jornada.versao, data: '2026-12-20' });
+  assert.equal(semData.codigo, 201, JSON.stringify(semData.conteudo));
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  assert.equal((await estado(paciente)).referrals.find((item) => item.id === semData.conteudo.id).requestDate, hoje);
+});
+
+test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura e ausência de duplicatas', async () => {
+  let jornada = await criar([{ nome: 'Exame de imagem', responsavel: 'Equipe hospitalar', preRequisitos: [] }]);
+  const etapa = jornada.stages[0];
+  const caminho = `/api/jornadas/${jornada.id}/etapas/${etapa.id}`;
+  const nomePaciente = (await banco.query("SELECT nome FROM pacientes WHERE id='PAC-001'")).rows[0].nome;
+  const avisosCom = async (cliente, titulo) => (await avisosDaJornada(cliente, jornada.id)).filter((aviso) => aviso.title === titulo);
+  const conferirConteudo = (aviso, esperado) => {
+    assert.equal(aviso.patientName, nomePaciente);
+    assert.equal(aviso.journeyTitle, 'Jornada de teste');
+    assert.equal(aviso.stageTitle, 'Exame de imagem');
+    assert.equal(aviso.stageId, etapa.id);
+    assert.equal(aviso.actor, 'Dra. Carla Reis');
+    assert.ok(Date.parse(aviso.at));
+    for (const [chave, valor] of Object.entries(esperado)) assert.equal(aviso[chave], valor, chave);
+  };
+
+  // Registro: paciente e equipe hospitalar recebem; autor, Secretariado e outro paciente não.
+  const pendencia = { motivo: 'Preparo não informado', acao: 'Confirmar jejum de 8 horas', responsavel: 'Paciente', prazo: '2026-12-15', bloqueante: true };
+  assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia }))).codigo, 200);
+  for (const cliente of [paciente, outroProfissional]) {
+    const avisos = await avisosCom(cliente, 'Pendência registrada');
+    assert.equal(avisos.length, 1);
+    conferirConteudo(avisos[0], { reason: pendencia.motivo, action: pendencia.acao, owner: 'Paciente', dueDate: '2026-12-15', readAt: null });
+  }
+  for (const cliente of [profissional, secretariado, outroSecretariado, outroPaciente]) assert.deepEqual(await avisosDaJornada(cliente, jornada.id), []);
+
+  // Atualização: novo aviso com os dados atualizados; Secretariado entra quando passa a ser responsável.
+  jornada = await jornadaAtual(jornada.id);
+  const pendenciaId = jornada.stages[0].pending[0].id;
+  const atualizada = { motivo: 'Guia de exame ausente', acao: 'Emitir a guia do exame', responsavel: 'Secretariado', prazo: '2026-12-12', bloqueante: true };
+  assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Pendente', { pendenciaId: 'inexistente', pendencia: atualizada }))).codigo, 404);
+  assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Pendente', { pendenciaId, pendencia: { ...atualizada, responsavel: 'Vizinho' } }))).codigo, 422);
+  assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Pendente', { pendenciaId, pendencia: atualizada, resolverPendencia: true }))).codigo, 422);
+  assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Pendente', { pendenciaId, pendencia: atualizada }))).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal(jornada.stages[0].pending.length, 1);
+  assert.equal(jornada.stages[0].pending[0].reason, atualizada.motivo);
+  // O Secretariado recebe o aviso sem o motivo clínico e com uma ação administrativa genérica.
+  const avisoAdministrativo = { reason: '', action: 'Conferir pendência atribuída ao Secretariado.' };
+  const conteudoPara = (cliente, conteudo) => ([secretariado, outroSecretariado].includes(cliente) ? { ...conteudo, ...avisoAdministrativo } : conteudo);
+  for (const cliente of [paciente, outroProfissional, secretariado, outroSecretariado]) {
+    const avisos = await avisosCom(cliente, 'Pendência atualizada');
+    assert.equal(avisos.length, 1);
+    conferirConteudo(avisos[0], conteudoPara(cliente, { reason: atualizada.motivo, action: atualizada.acao, owner: 'Secretariado', dueDate: '2026-12-12' }));
+  }
+  assert.deepEqual(await avisosDaJornada(profissional, jornada.id), []);
+  assert.deepEqual(await avisosDaJornada(outroPaciente, jornada.id), []);
+
+  // Resolução: avisa o mesmo público e registra a resolução.
+  assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Concluído', { resolverPendencia: true }))).codigo, 200);
+  for (const cliente of [paciente, outroProfissional, secretariado, outroSecretariado]) {
+    const avisos = await avisosCom(cliente, 'Pendência resolvida');
+    assert.equal(avisos.length, 1);
+    conferirConteudo(avisos[0], conteudoPara(cliente, { reason: atualizada.motivo, action: atualizada.acao, owner: 'Secretariado', status: 'Resolvida' }));
+    assert.ok(Date.parse(avisos[0].resolvedAt));
+  }
+
+  // Sem duplicatas: um aviso por evento e destinatário, mesmo com nova gravação do mesmo evento.
+  const doPaciente = await avisosDaJornada(paciente, jornada.id);
+  assert.deepEqual(doPaciente.map((aviso) => aviso.title).sort(), ['Pendência atualizada', 'Pendência registrada', 'Pendência resolvida']);
+  const { notificar } = require('../servidor/avisos.js');
+  const ultimo = (await estado()).events.find((evento) => evento.journeyId === jornada.id && evento.title === 'Pendência resolvida');
+  await notificar(banco, { id: jornada.id, paciente_id: 'PAC-001', titulo: jornada.titulo }, ultimo, { stageId: etapa.id, title: 'Pendência resolvida' });
+  assert.equal((await avisosCom(paciente, 'Pendência resolvida')).length, 1);
+  const contagem = await banco.query('SELECT usuario_id, evento_id, COUNT(*)::int AS n FROM notificacoes GROUP BY 1,2 HAVING COUNT(*) > 1');
+  assert.deepEqual(contagem.rows, []);
+
+  // Leitura é individual: marcar como lido no paciente não altera o aviso da equipe.
+  const [avisoPaciente] = await avisosCom(paciente, 'Pendência atualizada');
+  assert.equal((await paciente(`/api/avisos/${avisoPaciente.id}/ler`, 'POST', {})).codigo, 200);
+  assert.equal((await avisosCom(outroProfissional, 'Pendência atualizada'))[0].readAt, null);
+  assert.equal((await secretariado(`/api/avisos/${avisoPaciente.id}/ler`, 'POST', {})).codigo, 404);
+});
+
