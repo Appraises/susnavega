@@ -36,15 +36,15 @@ Não sobrescreva um `.env` já configurado. Se o PostgreSQL estiver em outro dir
 powershell -NoProfile -File scripts/iniciar-postgres.ps1 -PastaPostgres "C:\caminho\postgresql\bin"
 ```
 
-O script usa uma instância própria na porta **55433**, com os bancos `fluxsus_p3` e `fluxsus_p3_test`. Ele não troca a configuração da versão completa, que usa outra porta. O servidor abre em **http://127.0.0.1:4175/**. O endereço e a porta vêm do `.env`; a carga sintética ocorre no primeiro início e não apaga uma base já preenchida.
+O script usa uma instância própria na porta **55433**, com os bancos `fluxsus` e `fluxsus_test`, sem alterar outro PostgreSQL já instalado. O servidor abre em **http://127.0.0.1:4175/**. O endereço e a porta vêm do `.env`; a carga sintética ocorre no primeiro início e não apaga uma base já preenchida.
 
-A sessão usa o cookie `fluxsus_p3_sessao`, separado do cookie da versão completa. Assim, abrir as duas versões no mesmo navegador não substitui a sessão de uma pela da outra.
+A sessão usa o cookie HttpOnly `fluxsus_jornada_sessao`.
 
 Como alternativa ao PostgreSQL nativo, com Docker disponível:
 
 ```powershell
 docker compose up -d --wait banco
-docker compose exec banco createdb -U fluxsus fluxsus_p3_test
+docker compose exec banco createdb -U fluxsus fluxsus_test
 ```
 
 Execute `createdb` somente se o banco de teste ainda não existir. Escolha a instância nativa ou o Compose: ambos usam a mesma porta. O Compose prepara o banco; a API continua sendo executada com `npm start`.
@@ -70,7 +70,7 @@ Rotas do Secretariado: `GET /api/encaminhamentos/opcoes` lista paciente, jornada
 Com o PostgreSQL preparado:
 
 ```powershell
-$env:TEST_DATABASE_URL = 'postgresql://fluxsus:fluxsus_demo@127.0.0.1:55433/fluxsus_p3_test'
+$env:TEST_DATABASE_URL = 'postgresql://fluxsus:fluxsus_demo@127.0.0.1:55433/fluxsus_test'
 npm run verificar
 npm run lint
 npm test
