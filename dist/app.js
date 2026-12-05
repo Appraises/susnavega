@@ -1141,8 +1141,27 @@ notificationPanel.addEventListener('click', async (evento) => {
     closeNotifications();
     if (session.role === 'secretariat') {
       showScreen('secretariat-referrals');
-      const cartao = document.querySelector(`[data-update-referral="${CSS.escape(aviso.referralId || '')}"]`);
-      cartao?.focus();
+      const encaminhamento = (state.referrals || []).find((item) => aviso.referralId && item.id === aviso.referralId)
+        || (state.referrals || []).find((item) => item.journey === aviso.journeyId && item.stageId === aviso.stageId)
+        || (state.referrals || []).find((item) => item.journey === aviso.journeyId);
+      const alvo = encaminhamento
+        ? (document.querySelector(`[data-update-referral="${CSS.escape(encaminhamento.id)}"]`)
+          || document.querySelector(`[data-referral-id="${CSS.escape(encaminhamento.id)}"]`))
+        : null;
+      if (alvo) {
+        alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        alvo.focus();
+      } else {
+        const contexto = [aviso.patientName, aviso.stageTitle].filter(Boolean).join(' · ');
+        showToast('Item administrativo', contexto ? `Nenhum encaminhamento cadastrado ainda para ${contexto}.` : 'Nenhum encaminhamento correspondente encontrado.');
+        const botaoNovo = document.querySelector('#new-referral-button');
+        if (botaoNovo && !botaoNovo.disabled) {
+          botaoNovo.focus();
+        } else {
+          const titulo = document.querySelector('#secretariat-referrals h1');
+          if (titulo) { titulo.setAttribute('tabindex', '-1'); titulo.focus(); }
+        }
+      }
     } else if (session.role === 'professional') {
       professionalJourneyId = aviso.journeyId;
       professionalStageId = aviso.stageId;

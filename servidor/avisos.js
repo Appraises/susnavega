@@ -17,9 +17,9 @@ async function notificar(conexao, jornada, evento, detalhes) {
     stageTitle: contexto.rows[0]?.etapa || '',
     actor: evento.actor
   };
-  const avisarSecretariado = evento.type === 'referral' || detalhes.owner === 'Secretariado' || detalhes.stageOwner === 'Secretariado';
+  const avisarSecretariado = evento.type === 'referral' || detalhes.owner === 'Secretariado' || detalhes.previousOwner === 'Secretariado' || detalhes.stageOwner === 'Secretariado';
   const destinatarios = await conexao.query(
-    `SELECT id FROM usuarios
+    `SELECT id, perfil FROM usuarios
      WHERE id <> $3 AND (
        (perfil = 'paciente' AND paciente_id = $1)
        OR perfil = 'profissional'
@@ -28,7 +28,10 @@ async function notificar(conexao, jornada, evento, detalhes) {
     [jornada.paciente_id, avisarSecretariado, evento.actorId]
   );
   for (const usuario of destinatarios.rows) {
-    const aviso = { ...dadosAviso, id: randomUUID(), journeyId: jornada.id, patientId: jornada.paciente_id, at: evento.at };
+    const base = usuario.perfil === 'secretariado' && evento.type !== 'referral'
+      ? { ...dadosAviso, reason: '', action: 'Conferir pendência atribuída ao Secretariado.' }
+      : dadosAviso;
+    const aviso = { ...base, id: randomUUID(), journeyId: jornada.id, patientId: jornada.paciente_id, at: evento.at };
     await conexao.query('INSERT INTO notificacoes (id,usuario_id,evento_id,dados) VALUES ($1,$2,$3,$4) ON CONFLICT(usuario_id,evento_id) DO NOTHING', [aviso.id, usuario.id, evento.id, aviso]);
   }
 }

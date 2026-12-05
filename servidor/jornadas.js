@@ -132,17 +132,19 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
   if (dados.pendenciaId) {
     const pendencia = etapa.pending.find((item) => item.id === dados.pendenciaId && item.status === 'Aberta');
     exigir(pendencia, 'Pendência aberta não encontrada.', 404);
+    exigir(!String(pendencia.id).startsWith('REF-'), 'Pendências administrativas de encaminhamento devem ser atualizadas pelo Secretariado.', 409);
     const entrada = dados.pendencia;
     exigir(entrada && typeof entrada === 'object', 'Informe os dados da pendência.');
-    const responsavel = texto(entrada.responsavel, 'responsável pela pendência');
-    exigir(['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado'].includes(responsavel), 'Responsável pela pendência inválido.');
+    const responsavelAnterior = pendencia.owner;
+    const responsavelPendencia = texto(entrada.responsavel, 'responsável pela pendência');
+    exigir(['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado'].includes(responsavelPendencia), 'Responsável pela pendência inválido.');
     Object.assign(pendencia, {
       reason: texto(entrada.motivo, 'motivo'), action: texto(entrada.acao, 'ação necessária'),
-      owner: responsavel, dueDate: dataValida(entrada.prazo, false), blocking: entrada.bloqueante !== false,
+      owner: responsavelPendencia, dueDate: dataValida(entrada.prazo, false), blocking: entrada.bloqueante !== false,
       updatedAt: new Date().toISOString()
     });
     tituloEvento = 'Pendência atualizada';
-    aviso = { ...pendencia, stageId: etapa.id, stageOwner: responsavel, title: tituloEvento };
+    aviso = { ...pendencia, stageId: etapa.id, stageOwner: responsavel, previousOwner: responsavelAnterior, title: tituloEvento };
   } else if (dados.pendencia) {
     const entrada = dados.pendencia;
     const pendencia = {
