@@ -107,17 +107,43 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
   const responsavel = texto(dados.responsavel, 'responsável', true, 150);
   const data = dataValida(dados.data, false);
   const observacao = texto(dados.observacao, 'observação', false);
-  exigir(!(dados.resolverPendencia && dados.pendencia), 'Resolva a pendência anterior antes de registrar outra.');
+  let aviso = null;
+  let tituloEvento = 'Etapa atualizada';
+  exigir(!(dados.resolverPendencia && (dados.pendencia || dados.pendenciaId)), 'Resolva ou atualize a pendência em uma operação por vez.');
   if (dados.resolverPendencia) {
-    for (const pendencia of pendenciasAbertas(etapa)) {
+    const pendenciasResolvidas = pendenciasAbertas(etapa);
+    for (const pendencia of pendenciasResolvidas) {
       exigir(!String(pendencia.id || '').startsWith('REF-'), 'A pendência do encaminhamento deve ser resolvida pelo Secretariado.', 403);
       pendencia.status = 'Resolvida';
       pendencia.resolvedAt = new Date().toISOString();
     }
+    if (pendenciasResolvidas.length) {
+      const pendencia = pendenciasResolvidas[0];
+      tituloEvento = 'Pendência resolvida';
+      aviso = {
+        ...pendencia, stageId: etapa.id, stageOwner: etapa.owner,
+        title: tituloEvento,
+        reason: pendenciasResolvidas.map((item) => item.reason).join(' · '),
+        action: pendenciasResolvidas.map((item) => item.action).join(' · '),
+        owner: [...new Set(pendenciasResolvidas.map((item) => item.owner))].join(', ')
+      };
+    }
   }
-  let aviso = null;
-  let tituloEvento = 'Etapa atualizada';
-  if (dados.pendencia) {
+  if (dados.pendenciaId) {
+    const pendencia = etapa.pending.find((item) => item.id === dados.pendenciaId && item.status === 'Aberta');
+    exigir(pendencia, 'Pendência aberta não encontrada.', 404);
+    const entrada = dados.pendencia;
+    exigir(entrada && typeof entrada === 'object', 'Informe os dados da pendência.');
+    const responsavel = texto(entrada.responsavel, 'responsável pela pendência');
+    exigir(['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado'].includes(responsavel), 'Responsável pela pendência inválido.');
+    Object.assign(pendencia, {
+      reason: texto(entrada.motivo, 'motivo'), action: texto(entrada.acao, 'ação necessária'),
+      owner: responsavel, dueDate: dataValida(entrada.prazo, false), blocking: entrada.bloqueante !== false,
+      updatedAt: new Date().toISOString()
+    });
+    tituloEvento = 'Pendência atualizada';
+    aviso = { ...pendencia, stageId: etapa.id, stageOwner: responsavel, title: tituloEvento };
+  } else if (dados.pendencia) {
     const entrada = dados.pendencia;
     const pendencia = {
       id: randomUUID(), status: 'Aberta', reason: texto(entrada.motivo, 'motivo'),
@@ -127,7 +153,7 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
     exigir(['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado'].includes(pendencia.owner), 'Responsável pela pendência inválido.');
     etapa.pending.push(pendencia);
     tituloEvento = 'Pendência registrada';
-    aviso = { ...pendencia, stageId: etapa.id, title: tituloEvento };
+    aviso = { ...pendencia, stageId: etapa.id, stageOwner: responsavel, title: tituloEvento };
   }
   if (['Em andamento', 'Concluído'].includes(dados.situacao)) {
     exigir(etapa.dependsOn.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
@@ -145,7 +171,8 @@ async function alterarSituacao(conexao, usuario, id, dados) {
   const jornada = await carregarJornada(conexao, id, true);
   conferirVersao(jornada, dados.versao);
   const anterior = jornada.situacao;
-  const motivo = texto(dados.motivo, 'motivo');
+  const exigeMotivo = ['suspender', 'reabrir'].includes(dados.acao);
+  const motivo = texto(dados.motivo, 'motivo', exigeMotivo, 500);
   if (dados.acao === 'suspender') {
     exigir(anterior === 'Ativa', 'Somente uma jornada ativa pode ser suspensa.', 409);
     jornada.situacao = 'Suspensa';

@@ -88,6 +88,7 @@ async function consultarEstado(conexao, usuario, pacienteId) {
         stage: registro.nome_etapa,
         destination: registro.destino,
         date: registro.data,
+        requestDate: registro.data_solicitacao,
         status: registro.situacao,
         reason: registro.motivo,
         owner: pendencia?.owner || '',

@@ -3,9 +3,32 @@
 const { randomUUID } = require('node:crypto');
 
 async function notificar(conexao, jornada, evento, detalhes) {
-  const destinatarios = await conexao.query("SELECT id FROM usuarios WHERE id <> $3 AND ((perfil = 'paciente' AND paciente_id = $1) OR perfil = 'profissional' OR (perfil = 'secretariado' AND $2))", [jornada.paciente_id, evento.type === 'referral', evento.actorId]);
+  const contexto = await conexao.query(
+    `SELECT p.nome AS paciente, e.dados->>'title' AS etapa
+     FROM pacientes p
+     LEFT JOIN etapas e ON e.jornada_id=$2 AND e.id=$3
+     WHERE p.id=$1`,
+    [jornada.paciente_id, jornada.id, detalhes.stageId]
+  );
+  const dadosAviso = {
+    ...detalhes,
+    patientName: contexto.rows[0]?.paciente || '',
+    journeyTitle: jornada.titulo,
+    stageTitle: contexto.rows[0]?.etapa || '',
+    actor: evento.actor
+  };
+  const avisarSecretariado = evento.type === 'referral' || detalhes.owner === 'Secretariado' || detalhes.stageOwner === 'Secretariado';
+  const destinatarios = await conexao.query(
+    `SELECT id FROM usuarios
+     WHERE id <> $3 AND (
+       (perfil = 'paciente' AND paciente_id = $1)
+       OR perfil = 'profissional'
+       OR (perfil = 'secretariado' AND $2)
+     )`,
+    [jornada.paciente_id, avisarSecretariado, evento.actorId]
+  );
   for (const usuario of destinatarios.rows) {
-    const aviso = { ...detalhes, id: randomUUID(), journeyId: jornada.id, patientId: jornada.paciente_id, at: evento.at };
+    const aviso = { ...dadosAviso, id: randomUUID(), journeyId: jornada.id, patientId: jornada.paciente_id, at: evento.at };
     await conexao.query('INSERT INTO notificacoes (id,usuario_id,evento_id,dados) VALUES ($1,$2,$3,$4) ON CONFLICT(usuario_id,evento_id) DO NOTHING', [aviso.id, usuario.id, evento.id, aviso]);
   }
 }

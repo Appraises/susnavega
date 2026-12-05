@@ -304,6 +304,7 @@
 <label>Responsável<input id="update-owner" required=""/></label>
 <label class="full">Observação<textarea id="update-observation" placeholder="Registre uma observação objetiva..." rows="3"></textarea></label>
 <label class="check-row full"><input id="has-pending" type="checkbox"/><span><strong>Esta atualização gera uma pendência</strong><small>Informe o motivo e quem precisa agir.</small></span></label>
+<label class="check-row full hidden" id="edit-pending-row"><input id="edit-pending" type="checkbox"/><span><strong>Atualizar pendência aberta</strong><small>A pessoa responsável recebe um aviso com os dados atualizados.</small></span></label>
 <div class="pending-fields full hidden" id="pending-fields"><label>Motivo da pendência<input id="pending-reason" value="Documento de identificação necessário"/></label><label>Responsável pela ação<select id="pending-owner"><option selected="">Paciente</option><option>Equipe hospitalar</option><option>Secretariado</option></select></label><label class="full">Ação necessária<input id="pending-action" value="Leve um documento com foto no dia do exame."/></label><label>Prazo (se houver)<input id="pending-due" type="date"/></label><label class="check-row"><input checked="" id="pending-blocking" type="checkbox"/> Esta pendência impede o avanço da etapa</label></div>
 <label class="check-row full hidden" id="resolve-pending-row"><input id="resolve-pending" type="checkbox"/><span><strong>Resolver pendência aberta</strong><small>Registra a resolução antes de avançar a etapa.</small></span></label>
 <div class="modal-actions full"><button class="ghost-button modal-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Salvar atualização</button></div>
@@ -317,6 +318,7 @@
 <div class="referral-create-fields full" id="referral-create-fields">
 <label class="full">Paciente, jornada e etapa<select id="referral-option" required></select></label>
 <label>Destino interno<input id="referral-destination" maxlength="150" placeholder="Ex.: Cardiologia" required></label>
+<label>Data da solicitação<input id="referral-request-date" type="date" required></label>
 <label>Data prevista<input id="referral-date" type="date" required></label>
 <p class="referral-form-note full">A solicitação será criada com a situação “Solicitado”.</p>
 </div>
@@ -335,7 +337,7 @@
 <p class="situation-current">Situação atual: <strong>Em andamento</strong></p>
 <form id="situation-form">
 <label>Ação<select id="situation-action" required=""></select></label>
-<label class="full">Motivo da alteração<textarea id="situation-reason" maxlength="500" placeholder="Explique por que a jornada terá sua situação alterada" required="" rows="4"></textarea></label>
+<label class="full" id="situation-reason-label">Motivo da alteração<textarea id="situation-reason" maxlength="500" placeholder="Informe o motivo" rows="4"></textarea></label>
 <p class="situation-rule full"></p>
 <p class="situation-audit full">A alteração será registrada com data, horário e profissional responsável.</p>
 <div class="modal-actions full"><button class="ghost-button situation-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Confirmar alteração</button></div>

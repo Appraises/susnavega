@@ -17,7 +17,7 @@ async function listarEncaminhamentos(conexao, usuario) {
   const consulta = await conexao.query(
     `SELECT en.id, en.jornada_id, j.titulo AS titulo_jornada, j.versao AS versao_jornada,
       en.etapa_id, e.dados->>'title' AS nome_etapa, p.id AS paciente_id, p.nome AS nome_paciente,
-      en.destino, en.data, en.situacao, en.motivo, en.versao,
+      en.destino, en.data, en.data_solicitacao, en.situacao, en.motivo, en.versao,
       u.nome AS atualizado_por, en.atualizado_em,
       e.dados->'pending' AS pendencias
      FROM encaminhamentos en
@@ -68,6 +68,7 @@ function formatarEncaminhamento(registro) {
     stage: registro.nome_etapa,
     destination: registro.destino,
     date: registro.data,
+    requestDate: registro.data_solicitacao,
     status: registro.situacao,
     reason: registro.motivo,
     owner: pendencia?.owner || '',
@@ -108,6 +109,9 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
   const motivo = texto(dados.motivo, 'motivo da devolução', situacao === 'Devolvido', 1000);
   const destino = registro?.destino || texto(dados.destino, 'destino interno', true, 150);
   const data = registro?.data || dataValida(dados.data);
+  // DEC08: a data da solicitação é própria do encaminhamento; sem informação, vale o dia do cadastro.
+  const dataSolicitacao = registro?.data_solicitacao
+    || dataValida(dados.dataSolicitacao || new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }));
   const protocolo = registro?.id || `ENC-${randomUUID().slice(0, 8).toUpperCase()}`;
   const agora = new Date().toISOString();
 
@@ -121,9 +125,9 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
   } else {
     await conexao.query(
       `INSERT INTO encaminhamentos
-       (id,jornada_id,etapa_id,destino,data,situacao,motivo,criado_por_id,atualizado_por_id,criado_em,atualizado_em,versao)
-       VALUES ($1,$2,$3,$4,$5,$6,'',$7,$7,$8,$8,1)`,
-      [protocolo, jornada.id, etapa.id, destino, data, situacao, usuario.id, agora]
+      (id,jornada_id,etapa_id,destino,data,data_solicitacao,situacao,motivo,criado_por_id,atualizado_por_id,criado_em,atualizado_em,versao)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'',$8,$8,$9,$9,1)`,
+      [protocolo, jornada.id, etapa.id, destino, data, dataSolicitacao, situacao, usuario.id, agora]
     );
   }
 
@@ -150,6 +154,7 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
     type: 'referral',
     stageId: etapa.id,
     protocol: protocolo,
+    requestDate: dataSolicitacao,
     from: registro?.situacao || null,
     to: situacao,
     reason: situacao === 'Devolvido' ? motivo : ''

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS encaminhamentos (
   etapa_id TEXT NOT NULL,
   destino TEXT NOT NULL,
   data TEXT NOT NULL,
+  data_solicitacao TEXT,
   situacao TEXT NOT NULL CHECK(situacao IN ('Solicitado','Aguardando agendamento','Agendado','Realizado','Devolvido')),
   motivo TEXT NOT NULL DEFAULT '',
   criado_por_id TEXT NOT NULL REFERENCES usuarios(id),
@@ -35,6 +36,9 @@ CREATE TABLE IF NOT EXISTS encaminhamentos (
   versao INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY(etapa_id, jornada_id) REFERENCES etapas(id, jornada_id)
 );
+ALTER TABLE encaminhamentos ADD COLUMN IF NOT EXISTS data_solicitacao TEXT;
+UPDATE encaminhamentos SET data_solicitacao = SUBSTRING(criado_em FROM 1 FOR 10) WHERE data_solicitacao IS NULL;
+ALTER TABLE encaminhamentos ALTER COLUMN data_solicitacao SET NOT NULL;
 CREATE INDEX IF NOT EXISTS encaminhamentos_jornada ON encaminhamentos(jornada_id, atualizado_em DESC);
 CREATE TABLE IF NOT EXISTS historico (
   id TEXT PRIMARY KEY, jornada_id TEXT REFERENCES jornadas(id), dados JSONB NOT NULL

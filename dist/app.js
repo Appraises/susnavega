@@ -14,6 +14,7 @@ const referralForm = document.getElementById('referral-form');
 const pendingToggle = document.getElementById('has-pending');
 const pendingFields = document.getElementById('pending-fields');
 const resolveToggle = document.getElementById('resolve-pending');
+const editPendingToggle = document.getElementById('edit-pending');
 let toastTimer;
 let focusBeforeModal;
 let showCompleted = false;
@@ -394,6 +395,7 @@ function cartaoEncaminhamento(encaminhamento, administrativo = false) {
     ${podeAtualizar ? `<button class="referral-update" type="button" data-update-referral="${escaparHtml(encaminhamento.id)}">Atualizar situação</button>` : ''}
     <div class="referral-details">
       <div><small>Destino</small><strong>${escaparHtml(encaminhamento.destination || 'Não informado')}</strong></div>
+      <div><small>Data da solicitação</small><strong>${escaparHtml(textoDataEncaminhamento(encaminhamento.requestDate))}</strong></div>
       <div><small>Data prevista</small><strong>${escaparHtml(textoDataEncaminhamento(encaminhamento.date))}</strong></div>
       <div><small>Atualizado por</small><strong>${escaparHtml(encaminhamento.updatedBy || 'Não informado')}</strong></div>
       <div><small>Atualizado em</small><strong>${escaparHtml(atualizadoEm)}</strong></div>
@@ -557,10 +559,14 @@ function renumberStages() {
 }
 
 function togglePendingFields() {
-  pendingFields.classList.toggle('hidden', !pendingToggle.checked);
-  document.querySelector('#pending-reason').required = pendingToggle.checked;
-  document.querySelector('#pending-action').required = pendingToggle.checked;
-  if (pendingToggle.checked) resolveToggle.checked = false;
+  const editando = editPendingToggle.checked;
+  const preencher = pendingToggle.checked || editando;
+  pendingFields.classList.toggle('hidden', !preencher);
+  document.querySelector('#pending-reason').required = preencher;
+  document.querySelector('#pending-action').required = preencher;
+  pendingToggle.disabled = editando;
+  resolveToggle.disabled = editando || pendingToggle.checked;
+  editPendingToggle.disabled = pendingToggle.checked || resolveToggle.checked;
 }
 
 function fillModalStage() {
@@ -577,6 +583,9 @@ function fillModalStage() {
   const pending = (stage.pending || []).find((item) => item.status === 'Aberta');
   pendingToggle.checked = false;
   resolveToggle.checked = false;
+  editPendingToggle.checked = false;
+  editPendingToggle.dataset.id = pending?.id || '';
+  document.querySelector('#edit-pending-row').classList.toggle('hidden', !pending);
   document.querySelector('#resolve-pending-row').classList.toggle('hidden', !pending);
   document.querySelector('#pending-reason').value = pending?.reason || '';
   document.querySelector('#pending-action').value = pending?.action || '';
@@ -621,12 +630,17 @@ function updateSituationRule() {
   const action = document.querySelector('#situation-action').value;
   const from = Model.journeyStatus(journey);
   const text = action === 'complete'
-    ? 'A conclusão só é permitida após todas as etapas serem concluídas e todas as pendências resolvidas.'
+    ? 'A conclusão só é permitida após todas as etapas serem concluídas e não haver pendências impeditivas abertas.'
     : action === 'reopen' && from === 'Concluída'
       ? 'Ao reabrir, a jornada volta a Ativa. As etapas concluídas e o progresso são preservados.'
       : action === 'reopen' ? 'A jornada volta a “Em andamento”; as etapas mantêm seus registros.'
         : 'A jornada ficará suspensa. Etapas não poderão ser atualizadas até a reabertura.';
-  situationModal.querySelector('.situation-rule').textContent = `${text} Somente o profissional pode alterar a situação da jornada, com motivo registrado.`;
+  const exigeMotivo = ['suspend', 'reopen'].includes(action);
+  document.querySelector('#situation-reason').required = exigeMotivo;
+  document.querySelector('#situation-reason-label').firstChild.textContent = exigeMotivo
+    ? 'Motivo da alteração (obrigatório)'
+    : 'Motivo da alteração (opcional)';
+  situationModal.querySelector('.situation-rule').textContent = `${text} Somente o profissional pode alterar a situação. Suspensão e reabertura exigem motivo.`;
 }
 
 function openSituationModal() {
@@ -675,6 +689,7 @@ function abrirModalEncaminhamentoNovo() {
   document.querySelector('#referral-option').required = true;
   document.querySelector('#referral-destination').required = true;
   document.querySelector('#referral-date').required = true;
+  document.querySelector('#referral-request-date').value = Model.localDate(new Date());
   document.querySelector('#referral-status').required = false;
   document.querySelector('#referral-reason-wrap').classList.add('hidden');
   document.querySelector('#referral-reason').required = false;
@@ -909,8 +924,18 @@ document.querySelector('#update-stage').addEventListener('change', (event) => {
   renderProfessionalManage();
   fillModalStage();
 });
-pendingToggle.addEventListener('change', togglePendingFields);
-resolveToggle.addEventListener('change', () => { if (resolveToggle.checked) { pendingToggle.checked = false; togglePendingFields(); } });
+pendingToggle.addEventListener('change', () => {
+  if (pendingToggle.checked) { editPendingToggle.checked = false; resolveToggle.checked = false; }
+  togglePendingFields();
+});
+editPendingToggle.addEventListener('change', () => {
+  if (editPendingToggle.checked) { pendingToggle.checked = false; resolveToggle.checked = false; }
+  togglePendingFields();
+});
+resolveToggle.addEventListener('change', () => {
+  if (resolveToggle.checked) { pendingToggle.checked = false; editPendingToggle.checked = false; }
+  togglePendingFields();
+});
 document.querySelector('#stage-status').addEventListener('change', (event) => {
   const journey = selectedJourney(professionalJourneyId);
   const stage = journey?.stages.find((item) => item.id === professionalStageId);
@@ -927,7 +952,8 @@ updateForm.addEventListener('submit', async (evento) => {
       versao: versaoEdicao, situacao: document.querySelector('#stage-status').value,
       data: document.querySelector('#stage-date').value, responsavel: document.querySelector('#update-owner').value,
       observacao: document.querySelector('#update-observation').value, resolverPendencia: resolveToggle.checked,
-      pendencia: pendingToggle.checked ? {
+      pendenciaId: editPendingToggle.checked ? editPendingToggle.dataset.id : null,
+      pendencia: pendingToggle.checked || editPendingToggle.checked ? {
         motivo: document.querySelector('#pending-reason').value, acao: document.querySelector('#pending-action').value,
         responsavel: document.querySelector('#pending-owner').value, prazo: document.querySelector('#pending-due').value,
         bloqueante: document.querySelector('#pending-blocking').checked
@@ -983,6 +1009,7 @@ referralForm.addEventListener('submit', async (evento) => {
         jornadaId: opcao.journeyId,
         etapaId: opcao.stageId,
         destino: document.querySelector('#referral-destination').value,
+        dataSolicitacao: document.querySelector('#referral-request-date').value,
         data: document.querySelector('#referral-date').value,
         situacao: 'Solicitado',
         motivo: '',
@@ -1087,7 +1114,7 @@ function renderNotifications() {
   const avisos = state.notifications || [];
   document.querySelector('.notification span').textContent = String(avisos.filter((aviso) => !aviso.readAt).length);
   notificationPanel.querySelector('.notification-list').innerHTML = avisos.length
-    ? avisos.map((aviso) => `<div role="listitem"><button type="button" class="notification-item" data-aviso="${escaparHtml(aviso.id)}"><span>${aviso.readAt ? '✓' : '!'}</span><span><strong>${escaparHtml(aviso.title)}</strong><small>${escaparHtml(aviso.action)}</small>${aviso.reason ? `<em>${escaparHtml(aviso.reason)}</em>` : ''}<small>${aviso.readAt ? 'Lido' : 'Não lido'}</small></span></button></div>`).join('')
+    ? avisos.map((aviso) => `<div role="listitem"><button type="button" class="notification-item" data-aviso="${escaparHtml(aviso.id)}"><span>${aviso.readAt ? '✓' : '!'}</span><span><strong>${escaparHtml(aviso.title)}</strong><small>${escaparHtml(aviso.patientName || '')} · ${escaparHtml(aviso.journeyTitle || '')} · ${escaparHtml(aviso.stageTitle || '')}</small><small>${escaparHtml(aviso.action)}</small>${aviso.reason ? `<em>${escaparHtml(aviso.reason)}</em>` : ''}<small>Responsável: ${escaparHtml(aviso.owner || 'Equipe responsável')}${aviso.dueDate ? ` · Prazo: ${escaparHtml(dataPorExtenso(aviso.dueDate))}` : ''}</small><small>${aviso.actor ? `Por ${escaparHtml(aviso.actor)} · ` : ''}${escaparHtml(new Date(aviso.at).toLocaleString('pt-BR'))} · ${aviso.readAt ? 'Lido' : 'Não lido'}</small></span></button></div>`).join('')
     : '<div role="listitem"><p class="notification-empty">Nenhum aviso disponível.</p></div>';
 }
 
