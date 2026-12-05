@@ -542,3 +542,30 @@ test('CQ-01: tentativas negadas (HTTP 403) geram log estruturado sem expor cooki
   assert.equal(serializado.includes('123456'), false);
   assert.equal(serializado.includes('PAC-002'), false);
 });
+
+test('hospedagem: atrás de proxy HTTPS aceita a própria origem e continua recusando outras', async () => {
+  const atrasDoProxy = criarAplicacao(banco, { confiarProxy: true, cookieSeguro: true }).listen(0, '127.0.0.1');
+  await new Promise((resolver) => atrasDoProxy.once('listening', resolver));
+  const base = 'http://127.0.0.1:' + atrasDoProxy.address().port;
+  const host = new URL(base).host;
+  const entrar = (origem, protocolo) => fetch(base + '/api/entrar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origem, 'X-Forwarded-Proto': protocolo },
+    body: JSON.stringify({ email: 'profissional@fluxsus.demo', senha: '123456' })
+  });
+  try {
+    const propria = await entrar(`https://${host}`, 'https');
+    assert.equal(propria.status, 200);
+    assert.match(propria.headers.get('set-cookie'), /Secure/);
+    assert.equal((await entrar('https://outro-site.example', 'https')).status, 403);
+    // Sem a opção, o servidor local não confia no cabeçalho do proxy.
+    const local = await fetch(endereco + '/api/entrar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: `https://${new URL(endereco).host}`, 'X-Forwarded-Proto': 'https' },
+      body: JSON.stringify({ email: 'profissional@fluxsus.demo', senha: '123456' })
+    });
+    assert.equal(local.status, 403);
+  } finally {
+    await new Promise((resolver) => atrasDoProxy.close(resolver));
+  }
+});
