@@ -1088,7 +1088,7 @@ function renderNotifications() {
   document.querySelector('.notification span').textContent = String(avisos.filter((aviso) => !aviso.readAt).length);
   notificationPanel.querySelector('.notification-list').innerHTML = avisos.length
     ? avisos.map((aviso) => `<div role="listitem"><button type="button" class="notification-item" data-aviso="${escaparHtml(aviso.id)}"><span>${aviso.readAt ? '✓' : '!'}</span><span><strong>${escaparHtml(aviso.title)}</strong><small>${escaparHtml(aviso.action)}</small>${aviso.reason ? `<em>${escaparHtml(aviso.reason)}</em>` : ''}<small>${aviso.readAt ? 'Lido' : 'Não lido'}</small></span></button></div>`).join('')
-    : '<p class="notification-empty">Nenhum aviso disponível.</p>';
+    : '<div role="listitem"><p class="notification-empty">Nenhum aviso disponível.</p></div>';
 }
 
 document.querySelector('.notification').addEventListener('click', () => {
