@@ -10,6 +10,8 @@ const referralModal = document.getElementById('referral-modal');
 const createForm = document.getElementById('create-journey-form');
 const editorEtapas = createForm.querySelector('.stage-builder');
 const adicionarEtapa = editorEtapas.querySelector('.add-stage');
+const confirmarRemocaoEtapa = document.getElementById('stage-remove-dialog');
+let etapaParaRemover = null;
 const updateForm = document.getElementById('update-form');
 const situationForm = document.getElementById('situation-form');
 const referralForm = document.getElementById('referral-form');
@@ -78,6 +80,7 @@ function closeMenu() {
 function showLogin() {
   closeNotifications();
   document.querySelector('#help-dialog').close();
+  confirmarRemocaoEtapa.close('cancelar');
   document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
   document.querySelector('.app-shell').hidden = true;
@@ -922,15 +925,31 @@ editorEtapas.addEventListener('click', (evento) => {
   const linhas = listarEtapas();
   const indice = linhas.indexOf(linha);
   if (botao.dataset.stageAction === 'remover') {
-    linha.remove();
-    renumerarEtapas();
-    editorEtapas.querySelector('.stage-status').textContent = `Etapa ${indice + 1} removida.`;
-    (linhas[indice + 1] || linhas[indice - 1]).querySelector('.stage-name').focus();
+    etapaParaRemover = linha;
+    const nome = linha.querySelector('.stage-name').value.trim() || `Etapa ${indice + 1}`;
+    confirmarRemocaoEtapa.querySelector('#stage-remove-name').textContent = nome;
+    confirmarRemocaoEtapa.querySelector('#stage-remove-dependencies').hidden =
+      !editorEtapas.querySelector(`.stage-prerequisites input[value="${linha.dataset.chave}"]:checked`);
+    confirmarRemocaoEtapa.returnValue = '';
+    confirmarRemocaoEtapa.showModal();
     return;
   }
   const descendo = botao.dataset.stageAction === 'descer';
   moverEtapa(linha, linhas[indice + (descendo ? 1 : -1)], descendo);
   (botao.disabled ? linha.querySelector('.stage-name') : botao).focus();
+});
+
+confirmarRemocaoEtapa.addEventListener('close', () => {
+  const linha = etapaParaRemover;
+  etapaParaRemover = null;
+  if (confirmarRemocaoEtapa.returnValue !== 'remover' || !linha) return;
+  const linhas = listarEtapas();
+  const indice = linhas.indexOf(linha);
+  if (indice < 0 || linhas.length < 2) return;
+  linha.remove();
+  renumerarEtapas();
+  editorEtapas.querySelector('.stage-status').textContent = `Etapa ${indice + 1} removida.`;
+  (linhas[indice + 1] || linhas[indice - 1]).querySelector('.stage-name').focus();
 });
 
 let arrasteEtapa;
