@@ -4,7 +4,7 @@ let atualizandoDados = false;
 let salvandoAlteracao = false;
 
 function estadoVazio() {
-  return { patient: { id: '', name: '', shortName: '', cns: '', unit: '' }, journeys: [], events: [], referrals: [], referralOptions: [] };
+  return { patient: { id: '', name: '', shortName: '', cns: '', unit: '' }, journeys: [], events: [], referrals: [] };
 }
 
 let ultimaLeitura = 0;
@@ -19,11 +19,8 @@ async function carregarEstado(pacienteId) {
     if (sessaoDaLeitura?.role === 'manager') {
       dados = { ...estadoVazio(), indicadores: await requisitarApi('/indicadores') };
     } else if (sessaoDaLeitura?.role === 'secretariat') {
-      const [lista, opcoes] = await Promise.all([
-        requisitarApi('/encaminhamentos'),
-        requisitarApi('/encaminhamentos/opcoes')
-      ]);
-      dados = { ...estadoVazio(), referrals: lista.encaminhamentos, referralOptions: opcoes.opcoes };
+      const { encaminhamentos } = await requisitarApi('/encaminhamentos');
+      dados = { ...estadoVazio(), referrals: encaminhamentos };
     } else {
       const parametro = pacienteId || state.patient.id;
       dados = await requisitarApi('/estado' + (parametro ? '?paciente=' + encodeURIComponent(parametro) : ''));

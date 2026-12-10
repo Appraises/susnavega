@@ -36,9 +36,23 @@ async function prepararBanco(banco) {
     await conexao.query(esquema);
     const existentes = await conexao.query('SELECT id FROM pacientes LIMIT 1');
     if (!existentes.rowCount) await criarDadosIniciais(conexao);
+    await garantirCpfDemonstracao(conexao);
     await garantirContaSecretariado(conexao);
     await garantirContaGestor(conexao);
   });
+}
+
+async function garantirCpfDemonstracao(conexao) {
+  // Os identificadores sintéticos precisam coincidir para preencher o CPF de demonstração.
+  await conexao.query(`
+    UPDATE pacientes p SET cpf = demo.cpf
+    FROM (VALUES
+      ('PAC-001', '0000004821', 'Maria da Conceição Costa', '00000000001'),
+      ('PAC-002', '0000004822', 'Pedro Oliveira', '00000000002')
+    ) AS demo(id, cns, nome, cpf)
+    WHERE p.id = demo.id AND p.cns = demo.cns AND p.nome = demo.nome AND p.cpf IS NULL
+      AND NOT EXISTS (SELECT 1 FROM pacientes WHERE cpf = demo.cpf)
+  `);
 }
 
 async function garantirContaSecretariado(conexao) {
@@ -70,7 +84,7 @@ async function criarDadosIniciais(conexao) {
   const pacientes = [estado.patient, { id: 'PAC-002', name: 'Pedro Oliveira', shortName: 'Pedro Oliveira', cns: '0000004822', birthDate: '1985-06-10', unit: 'Hospital Universitário' }];
   for (const paciente of pacientes) {
     paciente.unit = 'Hospital Universitário';
-    await conexao.query('INSERT INTO pacientes VALUES ($1,$2,$3,$4)', [paciente.id, paciente.name, paciente.cns, paciente]);
+    await conexao.query('INSERT INTO pacientes (id,nome,cns,dados) VALUES ($1,$2,$3,$4)', [paciente.id, paciente.name, paciente.cns, paciente]);
   }
   const contas = [
     ['US-001', 'paciente', 'paciente@fluxsus.demo', 'Maria Costa', 'PAC-001'],

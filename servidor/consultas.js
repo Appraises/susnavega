@@ -3,6 +3,43 @@
 const { exigir, permitir } = require('./validacao.js');
 const modelo = require('../dist/model.js');
 
+const setores = ['Equipe hospitalar', 'Equipe APS', 'Laboratório', 'Especialista', 'Secretariado', 'Profissional de Saúde', 'Setor de exames', 'Cardiologia', 'Oftalmologia', 'Outros setores'];
+const responsaveis = ['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado', 'Sem responsável', 'Outros responsáveis'];
+const situacoesJornada = ['Planejada', 'Ativa', 'Suspensa', 'Concluída'];
+const situacoesEncaminhamento = ['Solicitado', 'Aguardando agendamento', 'Agendado', 'Realizado', 'Devolvido'];
+const tiposJornada = ['Acompanhamento especializado', 'Exames e diagnóstico', 'Tratamento continuado'];
+const situacoesEtapa = ['Aguardando', 'Agendado', 'Em andamento', 'Concluído', 'Pendente', 'Devolvido'];
+
+function rotuloCategoria(expressao, categorias, outro) {
+  return `CASE WHEN ${expressao} IN (${categorias.map((rotulo) => `'${rotulo}'`).join(', ')})
+    THEN ${expressao} ELSE '${outro}' END`;
+}
+
+const setorDaEtapa = `CASE WHEN e.dados->>'owner' IN ('Setor de Cardiologia', 'Equipe de Cardiologia') THEN 'Cardiologia'
+  ELSE ${rotuloCategoria("e.dados->>'owner'", setores, 'Outros setores')} END`;
+const responsavelDaPendencia = rotuloCategoria("COALESCE(NULLIF(BTRIM(pendencia->>'owner'), ''), 'Sem responsável')", responsaveis, 'Outros responsáveis');
+const jornadaMonitorada = "j.situacao IN ('Ativa', 'Planejada')";
+const etapaIncompleta = "e.dados->>'status' <> 'Concluído'";
+const pendenciaAberta = "pendencia->>'status' = 'Aberta'";
+const pendenciaImpeditiva = "COALESCE(pendencia->>'blocking', 'true') <> 'false'";
+const pendenciasDaEtapa = "jsonb_array_elements(COALESCE(e.dados->'pending', '[]'::jsonb)) AS pendencia";
+const prazoDaPendencia = `CASE
+  WHEN COALESCE(pendencia->>'dueDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN 'Sem prazo'
+  WHEN pendencia->>'dueDate' < TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') THEN 'Vencidas'
+  ELSE 'No prazo'
+END`;
+const tempoDesdeAtualizacao = `CASE
+  WHEN NOT pg_input_is_valid(en.atualizado_em, 'timestamp with time zone') THEN 'Sem data válida'
+  WHEN en.atualizado_em::timestamptz >= NOW() - INTERVAL '2 days' THEN 'Até 2 dias'
+  WHEN en.atualizado_em::timestamptz >= NOW() - INTERVAL '7 days' THEN 'Mais de 2 a 7 dias'
+  ELSE 'Mais de 7 dias'
+END`;
+const pendenciasDoHospital = `
+  FROM etapas e JOIN jornadas j ON j.id = e.jornada_id
+  CROSS JOIN LATERAL ${pendenciasDaEtapa}
+  WHERE ${jornadaMonitorada} AND ${pendenciaAberta}
+`;
+
 async function buscarPacientes(conexao, usuario, busca = '', pagina) {
   permitir(usuario, 'profissional');
   const paginado = pagina !== undefined;
@@ -104,25 +141,92 @@ async function consultarEstado(conexao, usuario, pacienteId) {
 
 async function consultarIndicadores(conexao, usuario) {
   permitir(usuario, 'gestor');
+  const pacientes = await conexao.query('SELECT COUNT(*)::int AS quantidade FROM pacientes');
   const jornadas = await conexao.query('SELECT situacao, COUNT(*)::int AS quantidade FROM jornadas GROUP BY situacao ORDER BY situacao');
   const encaminhamentos = await conexao.query('SELECT situacao, COUNT(*)::int AS quantidade FROM encaminhamentos GROUP BY situacao ORDER BY situacao');
   const pendencias = await conexao.query(`
-    SELECT pendencia->>'owner' AS situacao, COUNT(*)::int AS quantidade
-    FROM etapas e JOIN jornadas j ON j.id=e.jornada_id
-    CROSS JOIN LATERAL jsonb_array_elements(COALESCE(e.dados->'pending', '[]'::jsonb)) AS pendencia
-    WHERE j.situacao IN ('Ativa', 'Planejada') AND pendencia->>'status'='Aberta'
+    SELECT ${responsavelDaPendencia} AS situacao,
+      COUNT(*)::int AS quantidade,
+      COUNT(*) FILTER (WHERE ${prazoDaPendencia} = 'Vencidas')::int AS vencidas
+    ${pendenciasDoHospital}
     GROUP BY 1 ORDER BY quantidade DESC, situacao
   `);
   const gargalos = await conexao.query(`
-    SELECT CASE WHEN e.dados->>'owner' IN ('Equipe hospitalar', 'Equipe APS', 'Laboratório', 'Especialista', 'Secretariado', 'Profissional de Saúde', 'Setor de exames')
-      THEN e.dados->>'owner' ELSE 'Outros setores' END AS situacao, COUNT(*)::int AS quantidade
+    SELECT ${setorDaEtapa} AS situacao, COUNT(*)::int AS quantidade
     FROM etapas e JOIN jornadas j ON j.id=e.jornada_id
-    WHERE j.situacao IN ('Ativa', 'Planejada') AND e.dados->>'status'<>'Concluído'
-      AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(e.dados->'pending', '[]'::jsonb)) AS pendencia
-        WHERE pendencia->>'status'='Aberta' AND COALESCE(pendencia->>'blocking', 'true')<>'false')
+    WHERE ${jornadaMonitorada} AND ${etapaIncompleta}
+      AND EXISTS (SELECT 1 FROM ${pendenciasDaEtapa} WHERE ${pendenciaAberta} AND ${pendenciaImpeditiva})
     GROUP BY 1 ORDER BY quantidade DESC, situacao
   `);
-  return { jornadas: jornadas.rows, encaminhamentos: encaminhamentos.rows, pendencias: pendencias.rows, gargalos: gargalos.rows };
+  return {
+    pacientes: pacientes.rows[0].quantidade,
+    jornadas: jornadas.rows,
+    encaminhamentos: encaminhamentos.rows,
+    pendencias: pendencias.rows.map(({ situacao, quantidade }) => ({ situacao, quantidade })),
+    pendenciasVencidas: pendencias.rows.filter(({ vencidas }) => vencidas > 0)
+      .map(({ situacao, vencidas }) => ({ situacao, quantidade: vencidas })),
+    gargalos: gargalos.rows
+  };
 }
 
-module.exports = { buscarPacientes, consultarEstado, consultarIndicadores };
+function contarDimensoes(primeira, segunda, origem) {
+  return `
+    WITH registros AS (SELECT ${primeira} AS primeira, ${segunda} AS segunda ${origem})
+    SELECT secao, situacao, COUNT(*)::int AS quantidade
+    FROM registros
+    CROSS JOIN LATERAL (VALUES (0, primeira), (1, segunda)) AS dimensao(secao, situacao)
+    GROUP BY secao, situacao ORDER BY secao, quantidade DESC, situacao
+  `;
+}
+
+const detalhes = {
+  gargalos: {
+    situacoes: setores,
+    secoes: [['Quem precisa agir', 'pendências impeditivas'], ['Situação dos prazos', 'pendências impeditivas']],
+    sql: contarDimensoes(responsavelDaPendencia, prazoDaPendencia, `
+      ${pendenciasDoHospital} AND ${etapaIncompleta} AND ${pendenciaImpeditiva} AND ${setorDaEtapa} = $1
+    `)
+  },
+  pendencias: {
+    situacoes: responsaveis,
+    secoes: [['Setores das etapas', 'pendências abertas'], ['Situação dos prazos', 'pendências abertas']],
+    sql: contarDimensoes(setorDaEtapa, prazoDaPendencia, `
+      ${pendenciasDoHospital} AND ${responsavelDaPendencia} = $1
+    `)
+  },
+  encaminhamentos: {
+    situacoes: situacoesEncaminhamento,
+    secoes: [['Setores das etapas', 'encaminhamentos'], ['Tempo desde a última atualização', 'encaminhamentos']],
+    sql: contarDimensoes(setorDaEtapa, tempoDesdeAtualizacao, `
+      FROM encaminhamentos en JOIN etapas e ON e.id = en.etapa_id AND e.jornada_id = en.jornada_id
+      WHERE en.situacao = $1
+    `)
+  },
+  jornadas: {
+    situacoes: situacoesJornada,
+    secoes: [['Tipos de jornada', 'jornadas'], ['Situação das etapas', 'etapas']],
+    sql: `
+      SELECT 0 AS secao, ${rotuloCategoria('j.tipo', tiposJornada, 'Outros tipos')} AS situacao, COUNT(*)::int AS quantidade
+      FROM jornadas j WHERE j.situacao = $1 GROUP BY 2
+      UNION ALL
+      SELECT 1, ${rotuloCategoria("e.dados->>'status'", situacoesEtapa, 'Outras situações')}, COUNT(*)::int
+      FROM etapas e JOIN jornadas j ON j.id = e.jornada_id WHERE j.situacao = $1 GROUP BY 2
+      ORDER BY secao, quantidade DESC, situacao
+    `
+  }
+};
+
+async function consultarDetalhesIndicador(conexao, usuario, grupo, situacao) {
+  permitir(usuario, 'gestor');
+  exigir(typeof grupo === 'string' && Object.hasOwn(detalhes, grupo), 'Selecione um grupo de indicadores válido.');
+  const indicador = detalhes[grupo];
+  exigir(indicador.situacoes.includes(situacao), 'Selecione uma categoria válida para este indicador.');
+  const consulta = await conexao.query(indicador.sql, [situacao]);
+  const secoes = indicador.secoes.map(([titulo, unidade]) => ({ titulo, unidade, linhas: [] }));
+  for (const { secao, situacao: rotulo, quantidade } of consulta.rows) {
+    secoes[secao].linhas.push({ situacao: rotulo, quantidade });
+  }
+  return { secoes };
+}
+
+module.exports = { buscarPacientes, consultarEstado, consultarIndicadores, consultarDetalhesIndicador };

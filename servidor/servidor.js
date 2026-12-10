@@ -7,9 +7,12 @@ const { entrar, sair, identificarUsuario, cookieSessao, usuarioParaTela } = requ
 const { exigir, permitir } = require('./validacao.js');
 const { listarAvisos, marcarAvisoComoLido } = require('./avisos.js');
 const { importarResultado, confirmarReuso } = require('./resultados.js');
-const { consultarEstado, buscarPacientes, consultarIndicadores } = require('./consultas.js');
+const { consultarEstado, buscarPacientes, consultarIndicadores, consultarDetalhesIndicador } = require('./consultas.js');
 const { criarJornada, atualizarEtapa, alterarSituacao } = require('./jornadas.js');
-const { listarEncaminhamentos, listarOpcoes, salvarEncaminhamento } = require('./encaminhamentos.js');
+const {
+  listarEncaminhamentos, listarOpcoes, buscarPacientesEncaminhamento, listarJornadasEncaminhamento,
+  listarEtapasEncaminhamento, salvarEncaminhamento
+} = require('./encaminhamentos.js');
 
 function criarAplicacao(banco, opcoes = {}) {
   const aplicacao = express();
@@ -76,6 +79,17 @@ function criarAplicacao(banco, opcoes = {}) {
   aplicacao.get('/api/encaminhamentos/opcoes', async (requisicao, resposta) => {
     resposta.json({ opcoes: await listarOpcoes(banco, requisicao.usuario) });
   });
+  aplicacao.post('/api/encaminhamentos/pacientes/busca', async (requisicao, resposta) => {
+    const { busca, pagina } = requisicao.body || {};
+    resposta.json(await buscarPacientesEncaminhamento(banco, requisicao.usuario, busca, pagina));
+  });
+  aplicacao.get('/api/encaminhamentos/pacientes/:pacienteId/jornadas', async (requisicao, resposta) => {
+    resposta.json(await listarJornadasEncaminhamento(banco, requisicao.usuario, requisicao.params.pacienteId));
+  });
+  aplicacao.get('/api/encaminhamentos/pacientes/:pacienteId/jornadas/:jornadaId/etapas', async (requisicao, resposta) => {
+    const { pacienteId, jornadaId } = requisicao.params;
+    resposta.json(await listarEtapasEncaminhamento(banco, requisicao.usuario, pacienteId, jornadaId));
+  });
   aplicacao.get('/api/encaminhamentos', async (requisicao, resposta) => {
     resposta.json({ encaminhamentos: await listarEncaminhamentos(banco, requisicao.usuario) });
   });
@@ -124,6 +138,10 @@ function criarAplicacao(banco, opcoes = {}) {
       return consultarIndicadores(conexao, requisicao.usuario);
     });
     resposta.json(dados);
+  });
+  aplicacao.get('/api/indicadores/detalhes', async (requisicao, resposta) => {
+    const { grupo, situacao } = requisicao.query;
+    resposta.json(await consultarDetalhesIndicador(banco, requisicao.usuario, grupo, situacao));
   });
   aplicacao.use('/api', (requisicao, resposta) => resposta.status(404).json({ mensagem: 'Operação não encontrada.' }));
   aplicacao.use(express.static(join(__dirname, '../dist'), { dotfiles: 'deny', index: 'index.html' }));

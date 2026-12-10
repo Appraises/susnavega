@@ -8,7 +8,7 @@
 <meta content="FLUXSUS para acompanhamento de jornadas de cuidado com dados sintéticos." name="description"/>
 <title>FLUXSUS — Jornadas de cuidado</title>
 <link href="./assets/fluxsus-symbol.svg" rel="icon" type="image/svg+xml"/>
-<link href="./styles.css?v=fluxsus-confirmar-remocao" rel="stylesheet"/>
+<link href="./styles.css?v=gestao-secretariado" rel="stylesheet"/>
 </head>
 <body>
 <main aria-labelledby="auth-title" class="auth-shell" id="auth-screen">
@@ -93,8 +93,15 @@
 </header>
 
 <section id="manager-dashboard" class="screen" aria-labelledby="manager-title">
-<div class="page-heading"><div><h1 id="manager-title">Indicadores da Gestão</h1><p>Contagens agregadas de jornadas e atividades do hospital.</p></div></div>
-<div id="manager-indicators" class="manager-indicators"></div>
+<div class="page-heading"><div><h1 id="manager-title">Indicadores da Gestão</h1><p>Visão agregada do atendimento e dos gargalos do hospital.</p></div></div>
+<div id="manager-indicators"></div>
+<dialog id="manager-detail-dialog" class="manager-detail" aria-labelledby="manager-detail-title" aria-describedby="manager-detail-caption">
+  <div class="manager-detail-heading">
+    <div><h2 id="manager-detail-title"></h2><p id="manager-detail-caption"></p></div>
+    <form method="dialog"><button class="ghost-button" type="submit" autofocus>Fechar</button></form>
+  </div>
+  <div id="manager-detail-content" class="manager-detail-content" aria-live="polite"></div>
+</dialog>
 </section>
 <section aria-labelledby="secretariat-referrals-title" class="screen professional-screen" id="secretariat-referrals">
 <div class="page-heading">
@@ -340,17 +347,33 @@
 <section aria-labelledby="referral-modal-title" aria-modal="true" class="modal" role="dialog">
 <div class="modal-header"><div><span class="eyebrow teal">SECRETARIADO</span><h2 id="referral-modal-title">Novo encaminhamento</h2></div><button aria-label="Fechar" class="modal-close referral-close" type="button">×</button></div>
 <form id="referral-form">
-<div class="referral-create-fields full" id="referral-create-fields">
-<label class="full">Paciente, jornada e etapa<select id="referral-option" required></select></label>
+<fieldset class="referral-create-fields full" id="referral-create-fields">
+<div class="referral-selection full">
+<div class="referral-patient-picker" id="referral-patient-picker">
+<label>Paciente<input id="referral-patient" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="referral-patient-results" aria-describedby="referral-selection-status" placeholder="Digite o nome ou CPF" maxlength="150" autocomplete="off" spellcheck="false" required></label>
+<div class="referral-patient-suggestions" id="referral-patient-suggestions" hidden>
+<ul id="referral-patient-results" role="listbox" aria-label="Pacientes encontrados"></ul>
+<div class="referral-selection-pagination" id="referral-selection-pagination" hidden>
+<button class="ghost-button" type="button" id="referral-patient-previous" hidden>Anterior</button>
+<button class="ghost-button" type="button" id="referral-patient-next" hidden>Próxima página</button>
+</div>
+</div>
+</div>
+<p class="referral-selection-feedback" id="referral-selection-status" role="status"></p>
+<div class="referral-selection-children">
+<label>Jornada<select id="referral-journey" required disabled><option value="">Selecione um paciente primeiro</option></select></label>
+<label>Etapa<select id="referral-stage" required disabled><option value="">Selecione uma jornada primeiro</option></select></label>
+</div>
+</div>
 <label>Destino interno<input id="referral-destination" maxlength="150" placeholder="Ex.: Cardiologia" required></label>
 <label>Data da solicitação<input id="referral-request-date" type="date" required></label>
 <label>Data prevista<input id="referral-date" type="date" required></label>
 <p class="referral-form-note full">A solicitação será criada com a situação “Solicitado”.</p>
-</div>
-<div class="referral-update-fields full hidden" id="referral-update-fields">
+</fieldset>
+<fieldset class="referral-update-fields full" id="referral-update-fields" hidden disabled>
 <p class="referral-context full" id="referral-context"></p>
 <label class="full">Nova situação<select id="referral-status" required></select></label>
-</div>
+</fieldset>
 <label class="full hidden" id="referral-reason-wrap">Motivo da devolução<textarea id="referral-reason" maxlength="1000" rows="3" placeholder="Explique o que precisa ser corrigido"></textarea></label>
 <div class="modal-actions full"><button class="ghost-button referral-cancel" type="button">Cancelar</button><button class="primary-button" id="referral-submit" type="submit">Registrar encaminhamento</button></div>
 </form>
@@ -396,7 +419,9 @@
 <script src="./model.js"></script>
 <script src="./formatacao.js"></script>
 <script src="./api.js"></script>
-<script src="./sincronizacao.js"></script>
-<script src="./app.js"></script>
+<script src="./sincronizacao.js?v=selecao-encaminhamentos"></script>
+<script src="./gestao.js?v=oito-janelas"></script>
+<script src="./encaminhamento-selecao.js?v=sugestoes-pacientes"></script>
+<script src="./app.js?v=gestao-secretariado"></script>
 </body>
 </html>
