@@ -326,7 +326,20 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 .journey-referrals .section-heading { margin-bottom: 16px; }
 .journey-referrals .section-heading p { margin: 6px 0 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .referral-empty { margin: 0; padding: 22px; border: 1px dashed #cbd9df; border-radius: 14px; background: #fbfdfe; color: var(--muted); font-size: .85rem; line-height: 1.5; }
-.referral-create-fields, .referral-update-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.referral-create-fields, .referral-update-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.referral-selection { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #f7fbfc; }
+.referral-selection-children { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.referral-selection label, .referral-selection select, .referral-selection input { min-width: 0; }
+.referral-selection select:disabled { color: var(--muted); background: var(--soft); }
+.referral-selection-feedback { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.referral-selection-feedback:empty { position: absolute; }
+.referral-patient-picker { position: relative; min-width: 0; }
+.referral-patient-suggestions { position: absolute; z-index: 2; inset: calc(100% + 5px) 0 auto; overflow: hidden; border: 1px solid #bfd0d8; border-radius: 11px; background: var(--surface); box-shadow: 0 9px 22px #061f3220; }
+.referral-patient-suggestions ul { max-height: min(208px, 33dvh); overflow-y: auto; margin: 0; padding: 4px; list-style: none; }
+.referral-patient-suggestions ul:empty { display: none; }
+.referral-patient-suggestions li { display: flex; align-items: center; min-height: 40px; padding: 7px 10px; border-radius: 6px; color: var(--navy-900); font-size: .85rem; cursor: pointer; overflow-wrap: anywhere; }
+.referral-patient-suggestions li:hover, .referral-patient-suggestions li[aria-selected="true"] { background: var(--cyan-100); color: var(--navy-950); }
+.referral-selection-pagination { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); }
 .referral-context, .referral-form-note { margin: 0; padding: 12px 14px; border-radius: 11px; background: #f2f7f8; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .referral-next-action { grid-column: 1 / -1; }
 .status-pill.returned { color: #9a4b2b; background: var(--warning-soft); }
@@ -536,7 +549,7 @@ input:disabled { color: var(--muted); background: #eef3f5; }
   .stat-strip { grid-template-columns: 1fr 1fr; }
   .stat-strip > div:nth-child(2) { border-right: 0; }
   .stat-strip > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-  .form-grid, .modal form, .pending-fields, .referral-create-fields, .referral-update-fields { grid-template-columns: 1fr; }
+  .form-grid, .modal form, .pending-fields, .referral-create-fields, .referral-update-fields, .referral-selection-children { grid-template-columns: minmax(0, 1fr); }
   .form-grid .full, .modal .full, .pending-fields .full { grid-column: auto; }
   .stage-fields { grid-template-columns: 1fr; }
   .linear-step { grid-template-columns: 46px 1fr; }
@@ -547,6 +560,9 @@ input:disabled { color: var(--muted); background: #eef3f5; }
   .auth-accounts { grid-template-columns: 1fr; }
   .brand-logo { width: 138px; height: 34px; }
   .toast { right: 14px; left: 14px; min-width: 0; }
+  #referral-modal { padding: 12px; }
+  #referral-modal .modal { max-height: calc(100dvh - 24px); padding: 18px; }
+  .referral-selection { padding: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

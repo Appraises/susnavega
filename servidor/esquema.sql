@@ -1,6 +1,8 @@
 CREATE TABLE IF NOT EXISTS pacientes (
   id TEXT PRIMARY KEY, nome TEXT NOT NULL, cns TEXT NOT NULL UNIQUE, dados JSONB NOT NULL
 );
+ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS cpf TEXT CHECK (cpf ~ '^[0-9]{11}$');
+CREATE UNIQUE INDEX IF NOT EXISTS pacientes_cpf ON pacientes(cpf) WHERE cpf IS NOT NULL;
 CREATE TABLE IF NOT EXISTS usuarios (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, nome TEXT NOT NULL,
   perfil TEXT NOT NULL CHECK(perfil IN ('paciente','profissional','secretariado','gestor')),

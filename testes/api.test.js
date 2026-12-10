@@ -305,6 +305,81 @@ test('RF013: encaminhamentos ficam restritos ao Secretariado', async () => {
   assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'resultados', 'reusos', 'sessoes', 'usuarios']);
 });
 
+test('RF013: Secretariado encontra pacientes por nome ou início do CPF sem receber documentos', async () => {
+  const caminho = '/api/encaminhamentos/pacientes/busca';
+  const buscar = (busca, pagina = 1) => secretariado(caminho, 'POST', { busca, pagina });
+  const maria = [{ id: 'PAC-001', nome: 'Maria da Conceição Costa' }];
+  const cpfs = await banco.query("SELECT id, cpf FROM pacientes WHERE id IN ('PAC-001', 'PAC-002') ORDER BY id");
+  assert.deepEqual(cpfs.rows.map(({ cpf }) => cpf), ['00000000001', '00000000002']);
+
+  for (const cliente of [profissional, paciente, gestor]) {
+    assert.equal((await cliente(caminho, 'POST', { busca: 'Maria' })).codigo, 403);
+    assert.equal((await cliente('/api/encaminhamentos/pacientes/PAC-001/jornadas')).codigo, 403);
+    assert.equal((await cliente('/api/encaminhamentos/pacientes/PAC-001/jornadas/JN-2048/etapas')).codigo, 403);
+  }
+  for (const termo of ['CONCEICAO', '00000000001', '000.000.000-01']) {
+    const resposta = await buscar(termo);
+    assert.equal(resposta.codigo, 200);
+    assert.deepEqual(resposta.conteudo, { pacientes: maria, pagina: 1, temProxima: false });
+  }
+  const doisPacientes = [...maria, { id: 'PAC-002', nome: 'Pedro Oliveira' }];
+  for (const termo of ['0', '00', '000', '000.000.000', '000.000.000-0']) {
+    const resposta = await buscar(termo);
+    assert.equal(resposta.codigo, 200);
+    assert.deepEqual(resposta.conteudo, { pacientes: doisPacientes, pagina: 1, temProxima: false });
+  }
+  for (const termo of ['9', '000.000.000-012', '0000004821']) {
+    assert.deepEqual((await buscar(termo)).conteudo.pacientes, []);
+  }
+  assert.equal((await buscar('Maria', 0)).codigo, 422);
+  assert.deepEqual((await buscar('')).conteudo.pacientes, maria);
+  assert.deepEqual((await buscar('Pedro')).conteudo.pacientes, [{ id: 'PAC-002', nome: 'Pedro Oliveira' }]);
+
+  await banco.query(`
+    INSERT INTO pacientes (id, nome, cns, dados)
+    SELECT 'PAG-ENC-' || i, 'Lote encaminhamento ' || i, '999999999' || i, '{}'::jsonb
+    FROM generate_series(1, 9) AS i
+  `);
+  const primeira = (await buscar('LOTE ENCAMINHAMENTO')).conteudo;
+  const segunda = (await buscar('lote encaminhamento', 2)).conteudo;
+  assert.equal(primeira.pacientes.length, 8);
+  assert.equal(primeira.temProxima, true);
+  assert.equal(segunda.pacientes.length, 1);
+  assert.equal(segunda.temProxima, false);
+  assert.equal(new Set(primeira.pacientes.concat(segunda.pacientes).map(({ id }) => id)).size, 9);
+});
+
+test('RF013: seleção de encaminhamento respeita paciente, jornada, etapa e versão atuais', async () => {
+  const jornada = await criar([
+    { nome: 'Etapa concluída', responsavel: 'Equipe hospitalar', preRequisitos: [] },
+    { nome: 'Etapa disponível', responsavel: 'Equipe hospitalar', preRequisitos: [] }
+  ]);
+  const [etapaConcluida, etapaDisponivel] = jornada.stages;
+  const atualizar = `/api/jornadas/${jornada.id}/etapas/${etapaConcluida.id}`;
+  assert.equal((await profissional(atualizar, 'PUT', dadosEtapa(jornada))).codigo, 200);
+
+  const jornadasMaria = '/api/encaminhamentos/pacientes/PAC-001/jornadas';
+  const jornadasPedro = '/api/encaminhamentos/pacientes/PAC-002/jornadas';
+  const etapasMaria = `${jornadasMaria}/${jornada.id}/etapas`;
+  const selecionar = await secretariado(jornadasMaria);
+  assert.equal(selecionar.codigo, 200);
+  assert.deepEqual(selecionar.conteudo.jornadas.find(({ id }) => id === jornada.id), { id: jornada.id, titulo: jornada.title });
+  assert.deepEqual((await secretariado(jornadasPedro)).conteudo, { jornadas: [] });
+  const selecaoIncompativel = await secretariado(`${jornadasPedro}/${jornada.id}/etapas`);
+  assert.deepEqual(selecaoIncompativel.conteudo, { etapas: [], versaoJornada: null });
+  const resultado = await secretariado(etapasMaria);
+  assert.equal(resultado.codigo, 200);
+  assert.deepEqual(resultado.conteudo, {
+    etapas: [{ id: etapaDisponivel.id, nome: 'Etapa disponível' }], versaoJornada: jornada.versao + 1
+  });
+
+  const situacao = `/api/jornadas/${jornada.id}/situacao`;
+  const suspender = { versao: resultado.conteudo.versaoJornada, acao: 'suspender', motivo: 'Aguardar nova avaliação' };
+  assert.equal((await profissional(situacao, 'POST', suspender)).codigo, 200);
+  assert.equal((await secretariado(jornadasMaria)).conteudo.jornadas.some(({ id }) => id === jornada.id), false);
+  assert.deepEqual((await secretariado(etapasMaria)).conteudo, { etapas: [], versaoJornada: null });
+});
+
 test('RF007: sessão expirada não permite consultar dados', async () => {
   const resposta = await fetch(endereco + '/api/entrar', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

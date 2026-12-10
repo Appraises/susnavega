@@ -429,8 +429,6 @@ function renderSecretariat() {
   document.querySelector('#referral-list').innerHTML = encaminhamentos.length
     ? encaminhamentos.map((item) => cartaoEncaminhamento(item, true)).join('')
     : '<p class="referral-empty">Nenhum encaminhamento registrado ainda. Use “Novo encaminhamento” para iniciar o fluxo.</p>';
-  document.querySelector('#new-referral-button').disabled = !(state.referralOptions || []).length;
-  document.querySelector('#new-referral-button').title = state.referralOptions?.length ? '' : 'Não há etapas abertas disponíveis para encaminhar.';
 }
 
 let paginaDaBusca = 1;
@@ -709,34 +707,28 @@ function mostrarMotivoDevolucao() {
   document.querySelector('#referral-reason').required = precisaMotivo;
 }
 
+function exibirCamposEncaminhamento(editando) {
+  const criacao = document.querySelector('#referral-create-fields');
+  const atualizacao = document.querySelector('#referral-update-fields');
+  criacao.hidden = criacao.disabled = editando;
+  atualizacao.hidden = atualizacao.disabled = !editando;
+}
+
 function abrirModalEncaminhamentoNovo() {
   if (session?.role !== 'secretariat') return;
-  const opcoes = state.referralOptions || [];
-  if (!opcoes.length) {
-    showToast('Nenhuma etapa disponível', 'As jornadas abertas não têm etapas pendentes de encaminhamento.');
-    return;
-  }
   referralEditId = null;
   focusBeforeModal = document.activeElement;
   referralForm.reset();
   document.querySelector('#referral-modal-title').textContent = 'Novo encaminhamento';
-  document.querySelector('#referral-create-fields').classList.remove('hidden');
-  document.querySelector('#referral-update-fields').classList.add('hidden');
-  document.querySelector('#referral-option').required = true;
-  document.querySelector('#referral-destination').required = true;
-  document.querySelector('#referral-date').required = true;
+  exibirCamposEncaminhamento(false);
   document.querySelector('#referral-request-date').value = Model.localDate(new Date());
-  document.querySelector('#referral-status').required = false;
   document.querySelector('#referral-reason-wrap').classList.add('hidden');
   document.querySelector('#referral-reason').required = false;
   document.querySelector('#referral-reason').value = '';
-  document.querySelector('#referral-option').innerHTML = opcoes.map((item, index) =>
-    `<option value="${index}">${escaparHtml(item.patient)} · ${escaparHtml(item.journey)} · ${escaparHtml(item.stage)}</option>`
-  ).join('');
   document.querySelector('#referral-submit').textContent = 'Registrar encaminhamento';
   referralModal.classList.add('open');
   referralModal.setAttribute('aria-hidden', 'false');
-  document.querySelector('#referral-option').focus();
+  selecaoEncaminhamento.iniciar();
 }
 
 function abrirModalAtualizarEncaminhamento(id) {
@@ -755,23 +747,22 @@ function abrirModalAtualizarEncaminhamento(id) {
   focusBeforeModal = document.activeElement;
   referralForm.reset();
   document.querySelector('#referral-modal-title').textContent = `Atualizar ${encaminhamento.id}`;
-  document.querySelector('#referral-create-fields').classList.add('hidden');
-  document.querySelector('#referral-update-fields').classList.remove('hidden');
-  document.querySelector('#referral-option').required = false;
-  document.querySelector('#referral-destination').required = false;
-  document.querySelector('#referral-date').required = false;
-  document.querySelector('#referral-status').required = true;
+  selecaoEncaminhamento.cancelar();
+  exibirCamposEncaminhamento(true);
   document.querySelector('#referral-context').textContent = `${encaminhamento.patient} · ${encaminhamento.journeyTitle} · ${encaminhamento.stage} · situação atual: ${encaminhamento.status}`;
   document.querySelector('#referral-status').innerHTML = opcoes.map((situacao) => `<option value="${escaparHtml(situacao)}">${escaparHtml(situacao)}</option>`).join('');
   document.querySelector('#referral-reason').value = '';
   mostrarMotivoDevolucao();
-  document.querySelector('#referral-submit').textContent = 'Salvar atualização';
+  const botaoSalvar = document.querySelector('#referral-submit');
+  botaoSalvar.textContent = 'Salvar atualização';
+  botaoSalvar.disabled = false;
   referralModal.classList.add('open');
   referralModal.setAttribute('aria-hidden', 'false');
   document.querySelector('#referral-status').focus();
 }
 
 function closeReferralModal() {
+  selecaoEncaminhamento.cancelar();
   referralModal.classList.remove('open');
   referralModal.setAttribute('aria-hidden', 'true');
   referralEditId = null;
@@ -1097,18 +1088,17 @@ referralForm.addEventListener('submit', async (evento) => {
         motivo: document.querySelector('#referral-reason').value
       };
     } else {
-      const opcao = state.referralOptions[Number(document.querySelector('#referral-option').value)];
+      const selecao = selecaoEncaminhamento.obter();
+      if (!selecao) return;
       caminho = '/encaminhamentos';
       metodo = 'POST';
       dados = {
-        jornadaId: opcao.journeyId,
-        etapaId: opcao.stageId,
+        ...selecao,
         destino: document.querySelector('#referral-destination').value,
         dataSolicitacao: document.querySelector('#referral-request-date').value,
         data: document.querySelector('#referral-date').value,
         situacao: 'Solicitado',
-        motivo: '',
-        versao: opcao.journeyVersion
+        motivo: ''
       };
     }
     await salvarAlteracao(caminho, metodo, dados);
