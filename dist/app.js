@@ -993,6 +993,7 @@ confirmarRemocaoEtapa.addEventListener('close', () => {
   (linhas[indice + 1] || linhas[indice - 1]).querySelector('.stage-name').focus();
 });
 
+// Drag-and-drop pela alça pra reordenar as etapas iniciais na criação de jornada
 let arrasteEtapa;
 editorEtapas.addEventListener('pointerdown', (evento) => {
   const alca = evento.target.closest('.stage-grip');
@@ -1017,7 +1018,7 @@ editorEtapas.addEventListener('pointermove', (evento) => {
   Object.assign(arrasteEtapa, { destino, depois });
 });
 
-// Drag-and-drop pela alça pra reordenar as etapas iniciais na criação de jornada
+// Finaliza o arraste da etapa, limpa os destaques visuais e aplica a nova posição se soltou num destino válido
 function terminarArrasteEtapa(evento) {
   if (arrasteEtapa?.ponteiro !== evento.pointerId) return;
   const { linha, destino, depois } = arrasteEtapa;

@@ -1,4 +1,4 @@
-// Testes de integração da API (28 cenários) com perfis e dados sintéticos no PostgreSQL real
+// Testes de integração da API com perfis e dados sintéticos no PostgreSQL real
 'use strict';
 
 const { test, before, after } = require('node:test');

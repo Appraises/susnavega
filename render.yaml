@@ -1,4 +1,4 @@
-# Blueprint do Render (e importado no Railway): cria o banco PostgreSQL e o serviço web do FLUXSUS
+# Blueprint do Render: cria o banco PostgreSQL e o serviço web do FLUXSUS
 # No painel do Render: New > Blueprint > seleciona esse repositório
 databases:
   - name: fluxsus-banco
