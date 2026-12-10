@@ -15,6 +15,7 @@ const iconesSetoresGestao = new Map([
   ['Setor de exames', 'sheet'], ['Cardiologia', 'heart'], ['Oftalmologia', 'eye']
 ]);
 let consultaDetalheGestao = 0;
+let pressionouForaDoDetalhe = false;
 
 function totalGestao(linhas) {
   return linhas.reduce((soma, { quantidade }) => soma + quantidade, 0);
@@ -26,17 +27,29 @@ function atributosDetalheGestao({ grupo, unidade }, { situacao, quantidade }) {
 }
 
 function prediosGestao(grafico, linhas) {
-  const maximo = linhas[0].quantidade;
-  return `<ul class="manager-sector-grid" role="list">${linhas.map((linha) => {
+  const intervaloMinimo = Math.max(1, linhas[0].quantidade / 4);
+  const ordem = 10 ** Math.floor(Math.log10(intervaloMinimo));
+  const intervalo = [1, 2, 5, 10].map((fator) => fator * ordem).find((valor) => valor >= intervaloMinimo);
+  const marcas = Math.ceil(linhas[0].quantidade / intervalo);
+  const teto = marcas * intervalo;
+  const pixelsPorEtapa = 96 / teto;
+  const guias = Array.from({ length: marcas + 1 }, (_, i) => {
+    const valor = i * intervalo;
+    return `<span class="manager-sector-guide" data-valor="${valor}" style="--altura-guia:${valor * pixelsPorEtapa}px"><span>${numeroGestao.format(valor)}</span></span>`;
+  }).join('');
+  const predios = linhas.map((linha) => {
     const { situacao, quantidade } = linha;
-    const altura = quantidade / maximo * 96;
+    const altura = quantidade * pixelsPorEtapa;
     const icone = iconesSetoresGestao.get(situacao) || 'grid';
+    const andares = Array.from({ length: Math.ceil(quantidade / intervalo) }, (_, i) => Math.min(intervalo, quantidade - i * intervalo) * pixelsPorEtapa);
+    const fachada = (lado) => `<span class="manager-sector-wall manager-sector-wall-${lado}">${andares.map((alturaAndar) =>
+      `<span class="manager-sector-floor" style="height:${alturaAndar}px">${'<span class="manager-sector-window"></span>'.repeat(4)}</span>`
+    ).join('')}</span>`;
     return `<li><button class="manager-sector-button" ${atributosDetalheGestao(grafico, linha)}>
       <span class="manager-sector-scene" aria-hidden="true">
         <span class="manager-sector-ground"></span>
         <span class="manager-sector-building" style="--altura-predio:${altura}px">
-          <span class="manager-sector-wall manager-sector-wall-left"></span>
-          <span class="manager-sector-wall manager-sector-wall-right"></span>
+          ${fachada('left')}${fachada('right')}
           <span class="manager-sector-roof"></span>
           <span class="manager-sector-icon" data-icon="${icone}"><span></span></span>
         </span>
@@ -44,7 +57,11 @@ function prediosGestao(grafico, linhas) {
       <span class="manager-sector-name">${escaparHtml(situacao)}</span>
       <span class="manager-sector-count"><strong>${numeroGestao.format(quantidade)}</strong> ${grafico.unidade[quantidade === 1 ? 0 : 1]}</span>
     </button></li>`;
-  }).join('')}</ul>`;
+  }).join('');
+  return `<div class="manager-sector-plot" style="--digitos-eixo:${numeroGestao.format(teto).length}">
+    <div class="manager-sector-guides" aria-hidden="true">${guias}</div>
+    <div class="manager-sector-scroll"><ul class="manager-sector-grid" role="list">${predios}</ul></div>
+  </div>`;
 }
 
 function barrasGestao(grafico, linhas) {
@@ -172,6 +189,20 @@ async function abrirDetalhesGestao(botao) {
     }
   }
 }
+
+function foraDoDetalheGestao(evento) {
+  if (evento.target !== detalheGestao) return false;
+  const { left, top, right, bottom } = detalheGestao.getBoundingClientRect();
+  return evento.clientX < left || evento.clientX > right || evento.clientY < top || evento.clientY > bottom;
+}
+
+detalheGestao.addEventListener('pointerdown', (evento) => {
+  pressionouForaDoDetalhe = foraDoDetalheGestao(evento);
+});
+detalheGestao.addEventListener('click', (evento) => {
+  if (pressionouForaDoDetalhe && foraDoDetalheGestao(evento)) detalheGestao.close();
+  pressionouForaDoDetalhe = false;
+});
 
 painelGestao.addEventListener('click', (evento) => {
   const botao = evento.target.closest('[data-manager-category]');
