@@ -1,3 +1,4 @@
+// Conexão com o PostgreSQL, helper de transação e carga inicial de dados
 'use strict';
 
 const { Pool } = require('pg');
@@ -6,6 +7,7 @@ const { join } = require('node:path');
 const { randomBytes, scryptSync } = require('node:crypto');
 const modelo = require('../dist/model.js');
 
+// Cria o pool de conexões e loga se cair o acesso ao banco
 function criarConexao(endereco = process.env.DATABASE_URL, configuracao = {}) {
   if (!endereco) throw new Error('Configure DATABASE_URL no arquivo .env. Consulte o README.');
   const banco = new Pool({ connectionString: endereco, max: 10, connectionTimeoutMillis: 5000, ...configuracao });
@@ -13,6 +15,8 @@ function criarConexao(endereco = process.env.DATABASE_URL, configuracao = {}) {
   return banco;
 }
 
+// Pega uma conexão exclusiva do pool e só confirma tudo no COMMIT
+// Se der algum erro no meio, dá ROLLBACK e devolve a conexão no finally
 async function transacao(banco, operacao) {
   const conexao = await banco.connect();
   try {
@@ -28,10 +32,11 @@ async function transacao(banco, operacao) {
   }
 }
 
+// Roda o esquema SQL e popula os dados de demo uma vez só
 async function prepararBanco(banco) {
   const esquema = await readFile(join(__dirname, 'esquema.sql'), 'utf8');
   await transacao(banco, async (conexao) => {
-    // Duas inicializações simultâneas não podem cadastrar as contas duas vezes.
+    // Lock pra não duplicar conta se duas instâncias subirem ao mesmo tempo
     await conexao.query('SELECT pg_advisory_xact_lock(26012026)');
     await conexao.query(esquema);
     const existentes = await conexao.query('SELECT id FROM pacientes LIMIT 1');
@@ -42,8 +47,9 @@ async function prepararBanco(banco) {
   });
 }
 
+// Preenche o CPF sintético nos pacientes de demo caso a base já existisse sem essa coluna
 async function garantirCpfDemonstracao(conexao) {
-  // Os identificadores sintéticos precisam coincidir para preencher o CPF de demonstração.
+  // Os identificadores sintéticos têm que bater certinho pra preencher o CPF de demonstração
   await conexao.query(`
     UPDATE pacientes p SET cpf = demo.cpf
     FROM (VALUES
@@ -55,6 +61,7 @@ async function garantirCpfDemonstracao(conexao) {
   `);
 }
 
+// Garante a conta do Secretariado mesmo numa base que já existia antes
 async function garantirContaSecretariado(conexao) {
   const email = 'secretariado@fluxsus.demo';
   const existente = await conexao.query('SELECT id FROM usuarios WHERE email = $1', [email]);
@@ -68,6 +75,7 @@ async function garantirContaSecretariado(conexao) {
   );
 }
 
+// Garante a conta de Gestão mesmo numa base já populada
 async function garantirContaGestor(conexao) {
   const existente = await conexao.query('SELECT id FROM usuarios WHERE email=$1', ['gestor@fluxsus.demo']);
   if (existente.rowCount) return;
@@ -79,6 +87,7 @@ async function garantirContaGestor(conexao) {
   );
 }
 
+// Insere pacientes, usuários e jornadas sintéticas da demo na primeira carga
 async function criarDadosIniciais(conexao) {
   const estado = modelo.normalizeState(modelo.seedState());
   const pacientes = [estado.patient, { id: 'PAC-002', name: 'Pedro Oliveira', shortName: 'Pedro Oliveira', cns: '0000004822', birthDate: '1985-06-10', unit: 'Hospital Universitário' }];

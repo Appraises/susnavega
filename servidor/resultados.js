@@ -1,8 +1,11 @@
+// Importação de resultados sintéticos (FHIR) e confirmação de reúso
 'use strict';
 
 const { exigir, texto, dataValida, permitir } = require('./validacao.js');
 const { registrarEvento, carregarJornada, conferirVersao, exigirJornadaAberta, salvarEtapas } = require('./jornadas.js');
 
+// Só aceita o recorte sintético com um Patient e uma Observation do mesmo paciente
+// Salva o resultado separado da jornada pra exigir confirmação depois
 async function importarResultado(conexao, usuario, dados) {
   permitir(usuario, 'profissional');
   const pacote = dados.bundle;
@@ -28,6 +31,8 @@ async function importarResultado(conexao, usuario, dados) {
   return resultado;
 }
 
+// Só vincula o resultado depois que o profissional confirmar
+// Tem que ser do mesmo paciente e não conclui a etapa sozinho
 async function confirmarReuso(conexao, usuario, jornadaId, etapaId, dados) {
   permitir(usuario, 'profissional');
   const jornada = await carregarJornada(conexao, jornadaId, true);

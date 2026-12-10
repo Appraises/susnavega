@@ -1,3 +1,4 @@
+# Sobe o PostgreSQL local que a gente usa no app e nos testes
 services:
   banco:
     image: postgres:18

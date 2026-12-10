@@ -1,8 +1,10 @@
+// Parte que busca, salva e mantém atualizados os dados da tela
 'use strict';
 
 let atualizandoDados = false;
 let salvandoAlteracao = false;
 
+// Estrutura vazia pra quando ainda não tem nada carregado
 function estadoVazio() {
   return { patient: { id: '', name: '', shortName: '', cns: '', unit: '' }, journeys: [], events: [], referrals: [] };
 }
@@ -10,6 +12,8 @@ function estadoVazio() {
 let ultimaLeitura = 0;
 let lendoEstado = 0;
 
+// Puxa do servidor o recorte certo pro perfil logado (gestor, secretariado ou paciente/profissional)
+// Usa ultimaLeitura e sessaoDaLeitura pra descartar resposta atrasada se o usuário trocar de paciente ou conta
 async function carregarEstado(pacienteId) {
   const sessaoDaLeitura = session;
   const leitura = ++ultimaLeitura;
@@ -38,6 +42,8 @@ async function carregarEstado(pacienteId) {
   return true;
 }
 
+// Manda a alteração pro back, recarrega o snapshot e redesenha a tela
+// Se der 409 (conflito de versão), fecha os modais e já puxa a versão mais nova do banco
 async function salvarAlteracao(caminho, metodo, dados) {
   if (salvandoAlteracao) throw new Error('Aguarde a gravação em andamento.');
   salvandoAlteracao = true;
@@ -61,6 +67,7 @@ async function salvarAlteracao(caminho, metodo, dados) {
   }
 }
 
+// Confere ao abrir a página se já tem sessão válida no cookie e carrega a tela do perfil
 async function iniciarAplicacao() {
   showLogin();
   try {
@@ -76,6 +83,7 @@ async function iniciarAplicacao() {
   }
 }
 
+// Sincroniza no polling, ao voltar pra aba ou no botão Atualizar — pausa se o usuário tá com modal ou form aberto
 async function atualizarDados(manual = false) {
   const editando = document.querySelector('.modal-backdrop.open, dialog[open], #professional-create.active, #notification-panel:not([hidden])');
   if (!session || atualizandoDados || lendoEstado || salvandoAlteracao || editando || document.hidden) return;

@@ -1,3 +1,4 @@
+// Roda node --check em todos os .js pra pegar erro de sintaxe logo de cara
 'use strict';
 
 const { readdirSync } = require('node:fs');

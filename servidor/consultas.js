@@ -1,8 +1,10 @@
+// Consultas de leitura do que cada perfil pode ver
 'use strict';
 
 const { exigir, permitir } = require('./validacao.js');
 const modelo = require('../dist/model.js');
 
+// Categorias e fragmentos SQL reutilizados nos indicadores agregados do painel de Gestão
 const setores = ['Equipe hospitalar', 'Equipe APS', 'Laboratório', 'Especialista', 'Secretariado', 'Profissional de Saúde', 'Setor de exames', 'Cardiologia', 'Oftalmologia', 'Outros setores'];
 const responsaveis = ['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado', 'Sem responsável', 'Outros responsáveis'];
 const situacoesJornada = ['Planejada', 'Ativa', 'Suspensa', 'Concluída'];
@@ -40,6 +42,7 @@ const pendenciasDoHospital = `
   WHERE ${jornadaMonitorada} AND ${pendenciaAberta}
 `;
 
+// Busca pacientes por nome, CNS ou id — aceita paginação de 10 em 10 com LIMIT + 1 pra saber se tem próxima
 async function buscarPacientes(conexao, usuario, busca = '', pagina) {
   permitir(usuario, 'profissional');
   const paginado = pagina !== undefined;
@@ -54,9 +57,12 @@ async function buscarPacientes(conexao, usuario, busca = '', pagina) {
   return paginado ? { pacientes, pagina: numero, temProxima: consulta.rows.length > limite } : pacientes;
 }
 
+// Monta o snapshot completo do paciente com jornadas, etapas, encaminhamentos, histórico e próximo passo
+// Resultados FHIR e vínculos de reúso só vão quando quem consulta é profissional
 async function consultarEstado(conexao, usuario, pacienteId) {
   permitir(usuario, 'paciente', 'profissional');
   if (usuario.perfil === 'paciente') {
+    // Se o id do paciente que estamos tentando buscar o estado, não for o mesmo do usuário, retornamos 403
     exigir(!pacienteId || pacienteId === usuario.paciente_id, 'Você só pode consultar sua própria jornada.', 403);
     pacienteId = usuario.paciente_id;
   }
@@ -139,6 +145,7 @@ async function consultarEstado(conexao, usuario, pacienteId) {
   };
 }
 
+// Agrega totais de jornadas, encaminhamentos, pendências e gargalos pro painel de gestão (sem expor dado individual)
 async function consultarIndicadores(conexao, usuario) {
   permitir(usuario, 'gestor');
   const pacientes = await conexao.query('SELECT COUNT(*)::int AS quantidade FROM pacientes');
@@ -216,6 +223,7 @@ const detalhes = {
   }
 };
 
+// Retorna os subgrupos agregados pro modal de detalhes quando o gestor clica numa categoria do gráfico
 async function consultarDetalhesIndicador(conexao, usuario, grupo, situacao) {
   permitir(usuario, 'gestor');
   exigir(typeof grupo === 'string' && Object.hasOwn(detalhes, grupo), 'Selecione um grupo de indicadores válido.');

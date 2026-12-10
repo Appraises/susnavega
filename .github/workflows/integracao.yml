@@ -1,3 +1,4 @@
+# Pipeline de CI pra rodar instalação, sintaxe, lint, testes, desempenho e build no GitHub Actions
 name: Verificar FLUXSUS
 on:
   push:

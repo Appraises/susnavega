@@ -1,3 +1,4 @@
+// Autocomplete paginado de paciente -> jornada -> etapa no modal de novo encaminhamento do Secretariado
 'use strict';
 
 const selecaoEncaminhamento = (() => {
@@ -20,17 +21,20 @@ const selecaoEncaminhamento = (() => {
   let leitura = 0;
   let temporizador;
 
+  // Popula um select com a opção placeholder e desabilita se não veio nenhum item
   function preencher(campo, mensagem, registros = [], rotulo = 'nome') {
     campo.replaceChildren(new Option(mensagem, ''), ...registros.map((item) => new Option(item[rotulo], item.id)));
     campo.disabled = !registros.length;
   }
 
+  // Reseta o select de etapas e trava o botão de enviar até escolher uma etapa válida
   function limparEtapas(mensagem = 'Selecione uma jornada primeiro') {
     preencher(etapa, mensagem);
     versaoJornada = null;
     enviar.disabled = true;
   }
 
+  // Abre ou fecha a lista de sugestões de pacientes mantendo os atributos ARIA em dia
   function mostrarSugestoes(exibir) {
     sugestoes.hidden = !exibir;
     busca.setAttribute('aria-expanded', String(exibir));
@@ -41,6 +45,7 @@ const selecaoEncaminhamento = (() => {
     }
   }
 
+  // Limpa a seleção anterior sempre que o Secretariado começa uma busca nova
   function prepararBusca() {
     pacienteSelecionado = null;
     pacientesEncontrados = [];
@@ -52,6 +57,7 @@ const selecaoEncaminhamento = (() => {
     situacao.textContent = '';
   }
 
+  // Busca pacientes por nome ou prefixo do CPF com paginação e descarta resposta atrasada
   async function buscarPacientes(pagina = 1) {
     const consulta = ++leitura;
     const termo = busca.value.trim();
@@ -87,6 +93,7 @@ const selecaoEncaminhamento = (() => {
     return `/encaminhamentos/pacientes/${encodeURIComponent(pacienteSelecionado.id)}/jornadas`;
   }
 
+  // Ao escolher o paciente na lista, busca na API só as jornadas abertas com etapa encaminhável
   async function escolherPaciente(indice) {
     const paciente = pacientesEncontrados[indice];
     if (!paciente) return;

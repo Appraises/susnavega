@@ -1,3 +1,4 @@
+// Copia o servidor e o front pra gerar uma pasta pronta de entrega (pacote/)
 'use strict';
 
 const { cpSync, mkdirSync, copyFileSync, rmSync } = require('node:fs');

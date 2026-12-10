@@ -1,3 +1,4 @@
+// Regras pra criar jornada, atualizar etapa e trocar a situação dela
 'use strict';
 
 const { randomUUID } = require('node:crypto');
@@ -6,6 +7,7 @@ const { exigir, texto, dataValida, permitir } = require('./validacao.js');
 
 const SITUACOES_ETAPA = ['Aguardando', 'Agendado', 'Em andamento', 'Concluído', 'Pendente', 'Devolvido'];
 
+// Puxa a jornada com as etapas e opcionalmente trava a linha no banco (FOR UPDATE)
 async function carregarJornada(conexao, id, bloquear = false) {
   const consulta = await conexao.query(`SELECT * FROM jornadas WHERE id = $1${bloquear ? ' FOR UPDATE' : ''}`, [id]);
   exigir(consulta.rowCount, 'Jornada não encontrada.', 404);
@@ -14,19 +16,24 @@ async function carregarJornada(conexao, id, bloquear = false) {
   return { ...registro, etapas: etapas.rows.map((linha) => linha.dados) };
 }
 
+// Barra edição feita em cima de uma versão antiga da jornada (409)
 function conferirVersao(jornada, versao) {
   exigir(Number.isInteger(versao), 'Informe a versão da jornada.');
   exigir(jornada.versao === versao, 'Outra pessoa atualizou esta jornada. Confira os dados atualizados antes de salvar novamente.', 409);
 }
 
+// Não deixa alterar nada se a jornada tá suspensa ou concluída
 function exigirJornadaAberta(jornada) {
   exigir(!['Suspensa', 'Concluída'].includes(jornada.situacao), 'Reabra a jornada antes de alterar seus registros.', 409);
 }
 
+// Filtra só as pendências que ainda estão abertas
 function pendenciasAbertas(etapa) {
   return (etapa.pending || []).filter((pendencia) => pendencia.status === 'Aberta');
 }
 
+// Confere se cada pré-requisito aponta pra uma etapa válida da jornada
+// Se achar ciclo, recusa na hora porque a jornada nunca teria fim
 function validarDependencias(etapas) {
   const visitando = new Set();
   const visitadas = new Set();
@@ -45,12 +52,14 @@ function validarDependencias(etapas) {
   etapas.forEach(visitar);
 }
 
+// Grava no histórico quem fez, quando fez e o detalhe da mudança
 async function registrarEvento(conexao, jornada, usuario, titulo, detalhes = {}) {
   const evento = { id: randomUUID(), journeyId: jornada?.id || null, title: titulo, actor: usuario.nome, actorId: usuario.id, at: new Date().toISOString(), ...detalhes };
   await conexao.query('INSERT INTO historico VALUES ($1,$2,$3)', [evento.id, evento.journeyId, evento]);
   return evento;
 }
 
+// Salva etapas, sobe a versão, grava histórico e gera avisos se tiver
 async function salvarEtapas(conexao, jornada, usuario, titulo, detalhes = {}, aviso = null) {
   for (const etapa of jornada.etapas) {
     await conexao.query('UPDATE etapas SET dados = $1 WHERE id = $2 AND jornada_id = $3', [etapa, etapa.id, jornada.id]);
@@ -61,6 +70,7 @@ async function salvarEtapas(conexao, jornada, usuario, titulo, detalhes = {}, av
   return jornada.id;
 }
 
+// Valida o payload e cria a jornada já com as etapas iniciais e seus pré-requisitos
 async function criarJornada(conexao, usuario, dados) {
   permitir(usuario, 'profissional');
   const paciente = await conexao.query('SELECT id FROM pacientes WHERE id = $1', [dados.pacienteId]);
@@ -94,6 +104,7 @@ async function criarJornada(conexao, usuario, dados) {
   return id;
 }
 
+// Atualiza etapa e resolve/edita/cria pendência; antes de avançar checa pré-requisitos e bloqueios
 async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
   permitir(usuario, 'profissional');
   const jornada = await carregarJornada(conexao, jornadaId, true);
@@ -168,6 +179,7 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
   return salvarEtapas(conexao, jornada, usuario, tituloEvento, { stageId: etapa.id, before: anterior, after: etapa }, aviso);
 }
 
+// Só aceita transições válidas pra situação atual; pra concluir exige tudo pronto e sem pendência bloqueante
 async function alterarSituacao(conexao, usuario, id, dados) {
   permitir(usuario, 'profissional');
   const jornada = await carregarJornada(conexao, id, true);
@@ -187,7 +199,7 @@ async function alterarSituacao(conexao, usuario, id, dados) {
     exigir(!jornada.etapas.some((etapa) => pendenciasAbertas(etapa).some((pendencia) => pendencia.blocking !== false)), 'Resolva as pendências impeditivas.');
     jornada.situacao = 'Concluída';
   } else exigir(false, 'Ação inválida.');
-  // Reabrir altera somente a jornada: os estados das etapas são preservados.
+  // Quando reabre, muda só a situação da jornada e preserva tudo das etapas
   return salvarEtapas(conexao, jornada, usuario, `${anterior} → ${jornada.situacao}`, { type: 'journey-situation', from: anterior, to: jornada.situacao, reason: motivo });
 }
 

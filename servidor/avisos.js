@@ -1,7 +1,10 @@
+// Cuida da criação, listagem e leitura individual dos avisos (notificações)
 'use strict';
 
 const { randomUUID } = require('node:crypto');
 
+// Gera um aviso individual pra cada destinatário da jornada (sem avisar quem disparou a ação)
+// Pro Secretariado a gente tira motivo clínico quando não é encaminhamento e evita duplicata no banco
 async function notificar(conexao, jornada, evento, detalhes) {
   const contexto = await conexao.query(
     `SELECT p.nome AS paciente, e.dados->>'title' AS etapa
@@ -36,6 +39,7 @@ async function notificar(conexao, jornada, evento, detalhes) {
   }
 }
 
+// Puxa até os 100 avisos mais recentes do usuário logado
 async function listarAvisos(conexao, usuario) {
   const consulta = await conexao.query(
     `SELECT dados, lida_em FROM notificacoes WHERE usuario_id=$1 ORDER BY dados->>'at' DESC, id LIMIT 100`,
@@ -44,6 +48,7 @@ async function listarAvisos(conexao, usuario) {
   return consulta.rows.map((linha) => ({ ...linha.dados, readAt: linha.lida_em }));
 }
 
+// Marca como lido preservando a primeira data de leitura (COALESCE) e só pro dono do aviso
 async function marcarAvisoComoLido(conexao, usuario, id) {
   const consulta = await conexao.query(
     'UPDATE notificacoes SET lida_em=COALESCE(lida_em,$1) WHERE id=$2 AND usuario_id=$3 RETURNING lida_em',
