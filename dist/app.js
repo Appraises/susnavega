@@ -1350,17 +1350,3 @@ function renderReuso(jornada) {
     ${registros.length ? `<ul>${registros.map((item) => `<li><strong>${escaparHtml(item.type)}</strong> · ${escaparHtml(item.origin)}<br>${escaparHtml(item.reason)} · ${escaparHtml(item.actor)} · ${escaparHtml(dataDoEvento(item.at))}</li>`).join('')}</ul>` : '<p>Nenhum resultado associado.</p>'}
     <button class="ghost-button" type="button" id="open-reuse" ${bloqueada || !state.results?.length ? 'disabled' : ''}>Avaliar resultado para reúso</button>`;
 }
-
-function renderizarGestor() {
-  if (!state.indicadores) return;
-  const { jornadas, encaminhamentos, pendencias, gargalos } = state.indicadores;
-  const grupos = [
-    ['Jornadas por situação', jornadas],
-    ['Encaminhamentos por situação', encaminhamentos],
-    ['Pendências abertas por responsável', pendencias],
-    ['Etapas bloqueadas por setor', gargalos]
-  ];
-  document.querySelector('#manager-indicators').innerHTML = grupos.map(([titulo, linhas]) =>
-    `<article><h2>${escaparHtml(titulo)}</h2>${linhas.length ? `<ul>${linhas.map((linha) => `<li>${escaparHtml(linha.situacao)} <strong>${linha.quantidade}</strong></li>`).join('')}</ul>` : '<p>Nenhum registro.</p>'}</article>`
-  ).join('');
-}

@@ -4,6 +4,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
 const { setTimeout: esperar } = require('node:timers/promises');
+const { URLSearchParams } = require('node:url');
 const { criarConexao, prepararBanco } = require('../servidor/banco.js');
 const { criarAplicacao } = require('../servidor/servidor.js');
 const modelo = require('../dist/model.js');
@@ -499,8 +500,10 @@ test('RF006/RN02: confirmação explícita de reúso exige justificativa, mesmo 
 test('STK06/RN04: indicadores da Gestão agregam sem dados clínicos individuais e bloqueiam demais rotas', async () => {
   const resposta = await gestor('/api/indicadores');
   assert.equal(resposta.codigo, 200);
-  assert.deepEqual(Object.keys(resposta.conteudo).sort(), ['encaminhamentos', 'gargalos', 'jornadas', 'pendencias']);
-  for (const lista of Object.values(resposta.conteudo)) {
+  const { pacientes, ...indicadores } = resposta.conteudo;
+  assert.equal(typeof pacientes, 'number');
+  assert.deepEqual(Object.keys(indicadores).sort(), ['encaminhamentos', 'gargalos', 'jornadas', 'pendencias', 'pendenciasVencidas']);
+  for (const lista of Object.values(indicadores)) {
     assert.ok(Array.isArray(lista));
     for (const item of lista) {
       assert.deepEqual(Object.keys(item).sort(), ['quantidade', 'situacao']);
@@ -517,6 +520,99 @@ test('STK06/RN04: indicadores da Gestão agregam sem dados clínicos individuais
   assert.equal((await gestor('/api/avisos')).codigo, 403);
   assert.equal((await gestor('/api/encaminhamentos')).codigo, 403);
   assert.equal((await gestor('/api/pacientes?busca=Maria')).codigo, 403);
+});
+
+test('Gestão conta pacientes cadastrados e destaca somente pendências com prazo vencido', async () => {
+  const antes = (await gestor('/api/indicadores')).conteudo;
+  const cadastro = await banco.query('SELECT COUNT(*)::int AS quantidade FROM pacientes');
+  assert.equal(antes.pacientes, cadastro.rows[0].quantidade);
+
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const prazos = ['2000-01-01', hoje, ''];
+  let jornada = await criar(prazos.map((_, indice) => ({ nome: `Etapa ${indice + 1}`, responsavel: 'Laboratório', preRequisitos: [] })));
+  for (const [indice, prazo] of prazos.entries()) {
+    const pendencia = { motivo: 'Documento ausente', acao: 'Enviar documento', responsavel: 'Paciente', prazo, bloqueante: indice === 0 };
+    const dados = dadosEtapa(jornada, 'Pendente', { pendencia, responsavel: 'Laboratório' });
+    const resposta = await profissional(`/api/jornadas/${jornada.id}/etapas/${jornada.stages[indice].id}`, 'PUT', dados);
+    assert.equal(resposta.codigo, 200);
+    jornada = (await estado()).journeys.find((item) => item.id === jornada.id);
+  }
+
+  const depois = (await gestor('/api/indicadores')).conteudo;
+  const quantidadeDe = (linhas, situacao) => linhas.find((linha) => linha.situacao === situacao)?.quantidade || 0;
+  assert.equal(depois.pacientes, antes.pacientes);
+  assert.equal(quantidadeDe(depois.pendencias, 'Paciente'), quantidadeDe(antes.pendencias, 'Paciente') + 3);
+  assert.equal(quantidadeDe(depois.pendenciasVencidas, 'Paciente'), quantidadeDe(antes.pendenciasVencidas, 'Paciente') + 1);
+  assert.equal(quantidadeDe(depois.gargalos, 'Laboratório'), quantidadeDe(antes.gargalos, 'Laboratório') + 1);
+});
+
+test('Gestão detalha o grupo selecionado sem expor trechos de registros individuais', async () => {
+  const caminho = '/api/indicadores/detalhes';
+  const laboratorio = caminho + '?grupo=gargalos&situacao=' + encodeURIComponent('Laboratório');
+  assert.equal((await criarCliente()(laboratorio)).codigo, 401);
+  for (const cliente of [paciente, profissional, secretariado]) {
+    assert.equal((await cliente(laboratorio)).codigo, 403);
+  }
+  assert.equal((await gestor(caminho + '?grupo=constructor&situacao=Paciente')).codigo, 422);
+  assert.equal((await gestor(caminho + '?grupo=pendencias&situacao=Paciente&situacao=Paciente')).codigo, 422);
+  assert.equal((await gestor(caminho + '?grupo=gargalos&situacao=Nome+restrito')).codigo, 422);
+
+  const grupos = [
+    ['gargalos', 'Laboratório'],
+    ['pendencias', 'Paciente'],
+    ['encaminhamentos', 'Solicitado'],
+    ['jornadas', 'Planejada']
+  ];
+  const consultar = async () => Promise.all(grupos.map(async ([grupo, situacao]) => {
+    const resposta = await gestor(caminho + '?' + new URLSearchParams({ grupo, situacao }));
+    assert.equal(resposta.codigo, 200, JSON.stringify(resposta.conteudo));
+    assert.equal(resposta.conteudo.secoes.length, 2);
+    for (const secao of resposta.conteudo.secoes) {
+      assert.deepEqual(Object.keys(secao).sort(), ['linhas', 'titulo', 'unidade']);
+      for (const linha of secao.linhas) {
+        assert.deepEqual(Object.keys(linha).sort(), ['quantidade', 'situacao']);
+        assert.ok(Number.isInteger(linha.quantidade) && linha.quantidade > 0);
+      }
+    }
+    return resposta.conteudo.secoes;
+  }));
+
+  const antes = await consultar();
+  let jornada = await criar([
+    { nome: 'Etapa com restrição', responsavel: 'Laboratório', preRequisitos: [] },
+    { nome: 'Etapa com contato', responsavel: 'Nome restrito', preRequisitos: [] }
+  ]);
+  const pendencias = [
+    { responsavel: 'Paciente', prazo: '2000-01-01', bloqueante: true },
+    { responsavel: 'Secretariado', prazo: '', bloqueante: true },
+    { responsavel: 'Paciente', prazo: '', bloqueante: false }
+  ];
+  for (const pendencia of pendencias) {
+    const dados = dadosEtapa(jornada, 'Pendente', {
+      responsavel: 'Laboratório',
+      pendencia: { ...pendencia, motivo: 'Motivo restrito', acao: 'Providenciar a informação' }
+    });
+    assert.equal((await profissional(`/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`, 'PUT', dados)).codigo, 200);
+    jornada = (await estado()).journeys.find((item) => item.id === jornada.id);
+  }
+  const encaminhamento = await secretariado('/api/encaminhamentos', 'POST', {
+    jornadaId: jornada.id, etapaId: jornada.stages[1].id, versao: jornada.versao,
+    destino: 'Destino restrito', data: '2026-12-10', situacao: 'Solicitado'
+  });
+  assert.equal(encaminhamento.codigo, 201, JSON.stringify(encaminhamento.conteudo));
+
+  const depois = await consultar();
+  const contar = (grupos, grupo, secao, rotulo) => grupos[grupo][secao].linhas
+    .find((linha) => linha.situacao === rotulo)?.quantidade || 0;
+  for (const [grupo, secao, rotulo, acrescimo] of [
+    [0, 0, 'Paciente', 1], [0, 0, 'Secretariado', 1], [0, 1, 'Vencidas', 1], [0, 1, 'Sem prazo', 1],
+    [1, 0, 'Laboratório', 2], [1, 1, 'Vencidas', 1], [1, 1, 'Sem prazo', 1],
+    [2, 0, 'Outros setores', 1], [2, 1, 'Até 2 dias', 1],
+    [3, 0, 'Outros tipos', 1], [3, 1, 'Pendente', 1]
+  ]) {
+    assert.equal(contar(depois, grupo, secao, rotulo), contar(antes, grupo, secao, rotulo) + acrescimo, rotulo);
+  }
+  assert.doesNotMatch(JSON.stringify(depois), /PAC-001|Maria Costa|Nome restrito|Motivo restrito|Destino restrito/);
 });
 
 test('CQ-01: tentativas negadas (HTTP 403) geram log estruturado sem expor cookies ou parâmetros sensíveis', async () => {

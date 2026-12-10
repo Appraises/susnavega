@@ -8,7 +8,7 @@
 <meta content="FLUXSUS para acompanhamento de jornadas de cuidado com dados sintéticos." name="description"/>
 <title>FLUXSUS — Jornadas de cuidado</title>
 <link href="./assets/fluxsus-symbol.svg" rel="icon" type="image/svg+xml"/>
-<link href="./styles.css?v=fluxsus-confirmar-remocao" rel="stylesheet"/>
+<link href="./styles.css?v=gargalos-isometricos" rel="stylesheet"/>
 </head>
 <body>
 <main aria-labelledby="auth-title" class="auth-shell" id="auth-screen">
@@ -93,8 +93,15 @@
 </header>
 
 <section id="manager-dashboard" class="screen" aria-labelledby="manager-title">
-<div class="page-heading"><div><h1 id="manager-title">Indicadores da Gestão</h1><p>Contagens agregadas de jornadas e atividades do hospital.</p></div></div>
-<div id="manager-indicators" class="manager-indicators"></div>
+<div class="page-heading"><div><h1 id="manager-title">Indicadores da Gestão</h1><p>Visão agregada do atendimento e dos gargalos do hospital.</p></div></div>
+<div id="manager-indicators"></div>
+<dialog id="manager-detail-dialog" class="manager-detail" aria-labelledby="manager-detail-title" aria-describedby="manager-detail-caption">
+  <div class="manager-detail-heading">
+    <div><h2 id="manager-detail-title"></h2><p id="manager-detail-caption"></p></div>
+    <form method="dialog"><button class="ghost-button" type="submit" autofocus>Fechar</button></form>
+  </div>
+  <div id="manager-detail-content" class="manager-detail-content" aria-live="polite"></div>
+</dialog>
 </section>
 <section aria-labelledby="secretariat-referrals-title" class="screen professional-screen" id="secretariat-referrals">
 <div class="page-heading">
@@ -397,6 +404,7 @@
 <script src="./formatacao.js"></script>
 <script src="./api.js"></script>
 <script src="./sincronizacao.js"></script>
-<script src="./app.js"></script>
+<script src="./gestao.js?v=gargalos-isometricos"></script>
+<script src="./app.js?v=indicadores-interativos"></script>
 </body>
 </html>
