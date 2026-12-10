@@ -5,6 +5,7 @@
 })(globalThis, function () {
   'use strict';
 
+  // Formata data local sem deixar o fuso bagunçar o dia
   function localDate(date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -12,11 +13,13 @@
     return `${year}-${month}-${day}`;
   }
 
+  // Gera uma data de exemplo a partir de um deslocamento em dias
   function offsetDate(base, days) {
     const date = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
     return localDate(date);
   }
 
+  // Dados sintéticos iniciais de pacientes, jornadas e etapas pra demo
   function seedState(now = new Date()) {
     const stamp = now.toISOString();
     const stage = (id, title, status, date, owner, location, summary, note = '') => ({
@@ -55,8 +58,10 @@
     };
   }
 
+  // Faz uma cópia do estado pra não mexer no objeto original
   function copy(value) { return JSON.parse(JSON.stringify(value)); }
 
+  // Completa campos antigos e ajusta os nomes pro formato atual
   function normalizeState(source) {
     const state = copy(source);
     state.version = 2;
@@ -80,17 +85,20 @@
     return state;
   }
 
+  // Checa se a etapa já pode andar, de acordo com pré-requisitos e bloqueios
   function stageAvailability(journey, stage) {
     const missing = (stage.dependsOn || []).filter((id) => journey.stages.find((item) => item.id === id)?.status !== 'Concluído');
     const blocked = (stage.pending || []).some((item) => item.status === 'Aberta' && item.blocking !== false);
     return { available: stage.status !== 'Concluído' && !missing.length && !blocked && !['Suspensa', 'Concluída'].includes(journey.situation), missing, blocked };
   }
 
+  // Filtra e ordena as etapas que já estão liberadas na jornada
   function availableStages(journey) {
     return journey.stages.filter((stage) => stageAvailability(journey, stage).available)
       .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || journey.stages.indexOf(a) - journey.stages.indexOf(b));
   }
 
+  // Confere se todos os pré-requisitos existem na mesma jornada e barra ciclos
   function validateDependencies(journey) {
     const visiting = new Set(), visited = new Set();
     function visit(stage) {
@@ -107,10 +115,12 @@
     journey.stages.forEach(visit);
   }
 
+  // Pega o índice da primeira etapa que ainda não acabou
   function currentIndex(journey) {
     return journey.stages.findIndex((stage) => stage.status !== 'Concluído');
   }
 
+  // Calcula posição atual, quantas etapas já foram concluídas e a porcentagem
   function progress(journey) {
     const total = journey.stages.length;
     const completed = journey.stages.filter((stage) => stage.status === 'Concluído').length;
@@ -118,6 +128,7 @@
     return { position: current === -1 ? total : current + 1, completed, total, percent: total ? Math.round(completed / total * 100) : 0 };
   }
 
+  // Resume em que pé tá a jornada com base nas etapas
   function journeyStatus(journey) {
     if (journey.situacao === 'Planejada') return 'Planejada';
     if (journey.situation === 'Suspensa' || journey.situation === 'Concluída') return journey.situation;
@@ -126,12 +137,14 @@
     return journey.stages.some((stage) => stage.status !== 'Aguardando') ? 'Em andamento' : 'Aguardando';
   }
 
+  // Junta todas as pendências abertas com o id e título da etapa
   function openPendings(journey) {
     return journey.stages.flatMap((stage) => (stage.pending || [])
       .filter((pending) => pending.status === 'Aberta')
       .map((pending) => ({ ...pending, stageId: stage.id, stageTitle: stage.title })));
   }
 
+  // Define qual ação ou aviso aparece como próximo passo da jornada
   function nextStep(journey) {
     const situation = journeyStatus(journey);
     if (situation === 'Suspensa') return { kind: 'paused', title: 'Jornada suspensa: aguarde a equipe de saúde.' };

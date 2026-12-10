@@ -1,3 +1,4 @@
+// Testes de integração da API com perfis e dados sintéticos no PostgreSQL real
 'use strict';
 
 const { test, before, after } = require('node:test');
@@ -14,6 +15,7 @@ let profissional, outroProfissional, paciente, outroPaciente, secretariado, outr
 const logsServidor = [];
 const esquema = 'teste_' + randomUUID().replaceAll('-', '');
 
+// Cria um cliente HTTP que guarda o cookie de sessão entre uma chamada e outra
 function criarCliente() {
   let cookie = '';
   return async function chamar(caminho, metodo = 'GET', dados, cabecalhos = {}) {
@@ -28,6 +30,7 @@ function criarCliente() {
   };
 }
 
+// Faz login com um perfil de demo e checa as flags do cookie que voltou
 async function acessar(email) {
   const cliente = criarCliente();
   const resposta = await cliente('/api/entrar', 'POST', { email: email + '@fluxsus.demo', senha: '123456' });
@@ -36,28 +39,33 @@ async function acessar(email) {
   return cliente;
 }
 
+// Puxa o estado do paciente e já valida que a API respondeu 200
 async function estado(cliente = profissional, pacienteId = 'PAC-001') {
   const resposta = await cliente('/api/estado?paciente=' + pacienteId);
   assert.equal(resposta.codigo, 200);
   return resposta.conteudo;
 }
 
+// Cria uma jornada de teste e busca ela de volta pra conferir o que salvou
 async function criar(etapas = [{ nome: 'Avaliação', responsavel: 'Equipe hospitalar', preRequisitos: [] }], pacienteId = 'PAC-001') {
   const resposta = await profissional('/api/jornadas', 'POST', { pacienteId, titulo: 'Jornada de teste', objetivo: 'Verificar o fluxo integrado', tipo: 'Consulta', unidade: 'Hospital Universitário', inicio: '2026-11-21', etapas });
   assert.equal(resposta.codigo, 201, JSON.stringify(resposta.conteudo));
   return (await estado(profissional, pacienteId)).journeys.find((jornada) => jornada.id === resposta.conteudo.id);
 }
 
+// Monta o payload padrão pra atualizar uma etapa nos testes
 function dadosEtapa(jornada, situacao = 'Concluído', adicionais = {}) {
   return { versao: jornada.versao, situacao, responsavel: 'Equipe hospitalar', data: '', observacao: '', ...adicionais };
 }
 
+// Filtra os avisos de um perfil que pertencem a uma jornada específica
 async function avisosDaJornada(cliente, jornadaId) {
   const resposta = await cliente('/api/avisos');
   assert.equal(resposta.codigo, 200);
   return resposta.conteudo.filter((aviso) => aviso.journeyId === jornadaId);
 }
 
+// Cria um schema isolado no banco _test, sobe o Express em porta aleatória e autentica os 7 perfis
 before(async () => {
   const url = process.env.TEST_DATABASE_URL;
   assert.ok(url, 'Configure TEST_DATABASE_URL para um banco dedicado a testes.');
@@ -78,6 +86,7 @@ before(async () => {
   gestor = await acessar('gestor');
 });
 
+// Fecha o servidor, encerra o pool e apaga o schema temporário dos testes
 after(async () => {
   if (servidor) await new Promise((resolver) => servidor.close(resolver));
   if (banco) await banco.end();
@@ -87,6 +96,7 @@ after(async () => {
   }
 });
 
+// Testa login, bloqueio sem sessão e logout
 test('RF007: exige sessão, recusa senha inválida e encerra a sessão', async () => {
   const anonimo = criarCliente();
   assert.equal((await anonimo('/api/estado')).codigo, 401);
@@ -96,6 +106,7 @@ test('RF007: exige sessão, recusa senha inválida e encerra a sessão', async (
   assert.equal((await temporario('/api/estado')).codigo, 401);
 });
 
+// Garante que só o cookie com o nome certo do FLUXSUS autentica
 test('sessão: somente o cookie de autenticação do FLUXSUS é aceito', async () => {
   const resposta = await fetch(endereco + '/api/entrar', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -108,6 +119,7 @@ test('sessão: somente o cookie de autenticação do FLUXSUS é aceito', async (
   assert.equal((await fetch(endereco + '/api/estado', { headers: { Cookie: outroCookie } })).status, 401);
 });
 
+// Isolamento do paciente: não vê outro cadastro, não busca nem cria jornada
 test('RN04: paciente não consulta outro paciente, busca cadastro ou cria jornada', async () => {
   assert.equal((await paciente('/api/estado?paciente=PAC-002')).codigo, 403);
   assert.equal((await outroPaciente('/api/estado?paciente=PAC-001')).codigo, 403);
@@ -115,6 +127,7 @@ test('RN04: paciente não consulta outro paciente, busca cadastro ou cria jornad
   assert.equal((await paciente('/api/pacientes?busca=Pedro')).codigo, 403);
 });
 
+// Confere se a jornada salva pelo profissional chega igualzinha pro paciente
 test('RF004/RNF005: profissional cria jornada planejada e outro cliente lê exatamente os dados salvos', async () => {
   const jornada = await criar();
   assert.equal(jornada.situacao, 'Planejada');
@@ -124,6 +137,7 @@ test('RF004/RNF005: profissional cria jornada planejada e outro cliente lê exat
   assert.equal((await estado(outroPaciente, 'PAC-002')).journeys.length, 0);
 });
 
+// Tenta criar ciclo nos pré-requisitos e checa que nada inválido entra no banco
 test('RN01: rejeita ciclos e dependências inválidas sem criar jornada nem histórico', async () => {
   const antes = await banco.query('SELECT COUNT(*) FROM jornadas');
   const resposta = await profissional('/api/jornadas', 'POST', { pacienteId: 'PAC-001', titulo: 'Ciclo', objetivo: 'Verificar ciclos', tipo: 'Teste', unidade: 'Hospital Universitário', inicio: '2026-11-21', etapas: [
@@ -133,6 +147,7 @@ test('RN01: rejeita ciclos e dependências inválidas sem criar jornada nem hist
   assert.equal((await banco.query('SELECT COUNT(*) FROM jornadas')).rows[0].count, antes.rows[0].count);
 });
 
+// Se a atualização der erro, a transação tem que desfazer tudo (rollback) sem deixar resto
 test('RNF005: atualização inválida desfaz pendência, histórico e versão na mesma transação', async () => {
   const jornada = await criar();
   const antes = await banco.query('SELECT COUNT(*) FROM historico');
@@ -144,6 +159,7 @@ test('RNF005: atualização inválida desfaz pendência, histórico e versão na
   assert.equal((await banco.query('SELECT COUNT(*) FROM historico')).rows[0].count, antes.rows[0].count);
 });
 
+// Simula duas pessoas salvando a mesma versão juntas: uma passa (200) e a outra toma 409
 test('RNF005: duas edições simultâneas geram um sucesso e um conflito HTTP 409', async () => {
   const jornada = await criar();
   const caminho = `/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`;
@@ -152,6 +168,7 @@ test('RNF005: duas edições simultâneas geram um sucesso e um conflito HTTP 40
   assert.equal((await banco.query('SELECT COUNT(*) FROM historico WHERE jornada_id=$1', [jornada.id])).rows[0].count, '2');
 });
 
+// Paralelismo: bloqueio no ramo A deixa o ramo B livre, mas trava a consulta que depende dos dois
 test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos dois', async () => {
   let jornada = await criar([
     { nome: 'A', responsavel: 'Equipe', preRequisitos: [] },
@@ -166,6 +183,7 @@ test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos doi
   assert.equal((await profissional(`/api/jornadas/${jornada.id}/etapas/${jornada.stages[2].id}`, 'PUT', dadosEtapa(jornada))).codigo, 422);
 });
 
+// Testa suspensão (com motivo pro paciente), conclusão e reabertura preservando as etapas
 test('RF012: só profissional altera situação; conclusão exige etapas prontas; reabrir preserva progresso', async () => {
   let jornada = await criar();
   const caminho = `/api/jornadas/${jornada.id}/situacao`;
@@ -196,6 +214,7 @@ test('RF012: só profissional altera situação; conclusão exige etapas prontas
   assert.equal(modelo.progress(jornada).percent, 100);
 });
 
+// Barra mutação vinda de outra origem (anti-CSRF) e tentativa de ler arquivo do servidor
 test('segurança: recusa mutação de outra origem e não serve arquivos do servidor', async () => {
   const resposta = await profissional('/api/jornadas', 'POST', {}, { Origin: 'https://outro-site.example' });
   assert.equal(resposta.codigo, 403);
@@ -203,6 +222,7 @@ test('segurança: recusa mutação de outra origem e não serve arquivos do serv
   assert.equal(arquivo.status, 404);
 });
 
+// Valida busca de paciente por nome, CNS e id
 test('RF008: busca o paciente por nome, CNS e identificador', async () => {
   for (const busca of ['Maria', 'PAC-001', (await estado()).patient.cns]) {
     const resposta = await profissional('/api/pacientes?busca=' + encodeURIComponent(busca));
@@ -212,6 +232,7 @@ test('RF008: busca o paciente por nome, CNS e identificador', async () => {
   assert.deepEqual((await profissional('/api/pacientes?busca=NAO-EXISTE-TESTE')).conteudo, []);
 });
 
+// Confere se o paciente enxerga pendência, resolução e próximo passo salvos pela equipe
 test('RF010/RF011: paciente vê motivo, ação, responsável, resolução e próximo passo salvos pela equipe', async () => {
   let jornada = await criar([
     { nome: 'Exame inicial', responsavel: 'Equipe hospitalar' },
@@ -242,6 +263,7 @@ test('RF010/RF011: paciente vê motivo, ação, responsável, resolução e pró
   assert.equal(modelo.nextStep(jornada).title, 'Consulta de retorno');
 });
 
+// Confere entrega de aviso de pendência e preservação da primeira leitura
 test('avisos: pendência chega ao paciente, respeita destinatário e mantém a primeira leitura', async () => {
   const jornada = await criar();
   const etapa = jornada.stages[0];
@@ -273,6 +295,7 @@ test('avisos: pendência chega ao paciente, respeita destinatário e mantém a p
   assert.equal((await avisosDaJornada(paciente, jornada.id))[0].readAt, primeiraLeitura.conteudo.lidoEm);
 });
 
+// Confere que o aviso de encaminhamento vai pro paciente, profissional e colegas do Secretariado
 test('avisos: encaminhamento chega ao paciente, profissional e outro membro do Secretariado', async () => {
   const jornada = await criar();
   const etapa = jornada.stages[0];
@@ -296,6 +319,7 @@ test('avisos: encaminhamento chega ao paciente, profissional e outro membro do S
   assert.equal((await outroPaciente(`/api/avisos/${avisoPaciente.id}/ler`, 'POST', {})).codigo, 404);
 });
 
+// Confere que só o Secretariado acessa /api/encaminhamentos* (profissional leva 403)
 test('RF013: encaminhamentos ficam restritos ao Secretariado', async () => {
   for (const [caminho, metodo] of [
     ['/api/encaminhamentos', 'GET'], ['/api/encaminhamentos', 'POST'],
@@ -305,6 +329,7 @@ test('RF013: encaminhamentos ficam restritos ao Secretariado', async () => {
   assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'resultados', 'reusos', 'sessoes', 'usuarios']);
 });
 
+// Busca rápida do Secretariado por nome ou prefixo do CPF sem vazar documentos
 test('RF013: Secretariado encontra pacientes por nome ou início do CPF sem receber documentos', async () => {
   const caminho = '/api/encaminhamentos/pacientes/busca';
   const buscar = (busca, pagina = 1) => secretariado(caminho, 'POST', { busca, pagina });
@@ -380,6 +405,7 @@ test('RF013: seleção de encaminhamento respeita paciente, jornada, etapa e ver
   assert.deepEqual((await secretariado(etapasMaria)).conteudo, { etapas: [], versaoJornada: null });
 });
 
+// Força uma sessão vencida no banco e confirma que a API recusa com 401
 test('RF007: sessão expirada não permite consultar dados', async () => {
   const resposta = await fetch(endereco + '/api/entrar', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -392,6 +418,7 @@ test('RF007: sessão expirada não permite consultar dados', async () => {
   assert.equal((await fetch(endereco + '/api/estado', { headers: { Cookie: cookie } })).status, 401);
 });
 
+// Garante que o perfil de Gestão só vê /api/indicadores e toma 403 no resto
 test('RN04: gestor acessa apenas indicadores agregados', async () => {
   const gestor = await acessar('gestor');
   assert.equal((await gestor('/api/indicadores')).codigo, 200);
@@ -400,6 +427,7 @@ test('RN04: gestor acessa apenas indicadores agregados', async () => {
   assert.equal((await gestor('/api/jornadas', 'POST', {})).codigo, 403);
 });
 
+// Reinicia a API e o pool pra confirmar que jornada e sessão seguem salvas no Postgres
 test('persistência: jornadas e sessões continuam disponíveis após reiniciar a API e suas conexões', async () => {
   const jornada = await criar();
   await new Promise((resolver) => servidor.close(resolver));
@@ -412,6 +440,7 @@ test('persistência: jornadas e sessões continuam disponíveis após reiniciar 
   assert.deepEqual(recuperada, jornada);
 });
 
+// Dispara 20 logins errados em paralelo: 15 retornam 401 e os últimos 5 batem no rate limit (429)
 test('RF007: limita tentativas de login concorrentes e aceita acesso válido após falhas', async () => {
   const logsIsolados = [];
   const servidorIsolado = criarAplicacao(banco, { registrarLog: (registro) => logsIsolados.push(registro) }).listen(0, '127.0.0.1');
@@ -442,6 +471,7 @@ test('RF007: limita tentativas de login concorrentes e aceita acesso válido ap�
   }
 });
 
+// Valida paginação de 10 em 10 sem repetir registro e recusa de página inválida
 test('RF008: busca paginada retorna até 10 registros por página sem repetição e recusa página inválida', async () => {
   const inseridos = [];
   try {
@@ -499,6 +529,7 @@ function criarBundleFhir(pacienteId, observacaoId, observacaoExtra = {}) {
   };
 }
 
+// Aceita Bundle FHIR sintético válido sem vincular etapa e barra duplicata ou data que não existe
 test('RF006/RN02: importa Bundle FHIR R4 sintético sem vincular etapa e valida payload, duplicidade e acesso', async () => {
   const obsId = `OBS-${randomUUID().slice(0, 8)}`;
   const bundle = criarBundleFhir('PAC-001', obsId);
@@ -530,6 +561,7 @@ test('RF006/RN02: importa Bundle FHIR R4 sintético sem vincular etapa e valida 
   assert.equal('results' in visaoPaciente, false);
 });
 
+// Exige confirmação explícita de reúso, justificativa, mesmo paciente e não conclui etapa sozinho
 test('RF006/RN02: confirmação explícita de reúso exige justificativa, mesmo paciente, versão atual e isola dados brutos', async () => {
   const jornada = await criar([{ nome: 'Avaliação laboratorial', responsavel: 'Laboratório', preRequisitos: [] }], 'PAC-001');
   const etapa = jornada.stages[0];
@@ -572,6 +604,7 @@ test('RF006/RN02: confirmação explícita de reúso exige justificativa, mesmo 
   assert.equal(repetido.codigo, 409);
 });
 
+// Confere que o painel de Gestão soma só indicadores agregados, sem expor dado individual
 test('STK06/RN04: indicadores da Gestão agregam sem dados clínicos individuais e bloqueiam demais rotas', async () => {
   const resposta = await gestor('/api/indicadores');
   assert.equal(resposta.codigo, 200);
@@ -597,6 +630,7 @@ test('STK06/RN04: indicadores da Gestão agregam sem dados clínicos individuais
   assert.equal((await gestor('/api/pacientes?busca=Maria')).codigo, 403);
 });
 
+// Painel interativo da Gestão: conta pacientes cadastrados e destaca só pendências vencidas sem expor nomes
 test('Gestão conta pacientes cadastrados e destaca somente pendências com prazo vencido', async () => {
   const antes = (await gestor('/api/indicadores')).conteudo;
   const cadastro = await banco.query('SELECT COUNT(*)::int AS quantidade FROM pacientes');
@@ -690,6 +724,7 @@ test('Gestão detalha o grupo selecionado sem expor trechos de registros individ
   assert.doesNotMatch(JSON.stringify(depois), /PAC-001|Maria Costa|Nome restrito|Motivo restrito|Destino restrito/);
 });
 
+// Checa se acessos negados (403) geram log JSON estruturado sem vazar cookie, senha ou id sensível
 test('CQ-01: tentativas negadas (HTTP 403) geram log estruturado sem expor cookies ou parâmetros sensíveis', async () => {
   logsServidor.length = 0;
   assert.equal((await paciente('/api/estado?paciente=PAC-002')).codigo, 403);
@@ -716,6 +751,7 @@ test('CQ-01: tentativas negadas (HTTP 403) geram log estruturado sem expor cooki
   assert.equal(serializado.includes('PAC-002'), false);
 });
 
+// Valida CONFIAR_PROXY=true atrás de HTTPS (Render/Railway) e garante que local não aceita cabeçalho falso
 test('hospedagem: atrás de proxy HTTPS aceita a própria origem e continua recusando outras', async () => {
   const atrasDoProxy = criarAplicacao(banco, { confiarProxy: true, cookieSeguro: true }).listen(0, '127.0.0.1');
   await new Promise((resolver) => atrasDoProxy.once('listening', resolver));
@@ -731,7 +767,7 @@ test('hospedagem: atrás de proxy HTTPS aceita a própria origem e continua recu
     assert.equal(propria.status, 200);
     assert.match(propria.headers.get('set-cookie'), /Secure/);
     assert.equal((await entrar('https://outro-site.example', 'https')).status, 403);
-    // Sem a opção, o servidor local não confia no cabeçalho do proxy.
+    // Sem a opção ligada, o servidor local não confia no cabeçalho do proxy
     const local = await fetch(endereco + '/api/entrar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: `https://${new URL(endereco).host}`, 'X-Forwarded-Proto': 'https' },
@@ -746,6 +782,7 @@ async function jornadaAtual(id, cliente = profissional) {
   return (await estado(cliente)).journeys.find((item) => item.id === id);
 }
 
+// Bateria completa do CT05: todas as transições válidas e recusas previstas de situação da jornada
 test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e histórico da situação', async () => {
   let jornada = await criar();
   const caminho = `/api/jornadas/${jornada.id}/situacao`;
@@ -755,7 +792,7 @@ test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e históri
   const eventosSituacao = async () => (await estado()).events
     .filter((evento) => evento.journeyId === jornada.id && evento.type === 'journey-situation');
 
-  // Recusas: perfil sem permissão, ação inválida, motivo ausente e transições fora da DEC07.
+  // Recusas: perfil sem permissão, ação inválida, motivo ausente e transições fora da DEC07
   for (const cliente of [paciente, secretariado, gestor]) {
     assert.equal((await cliente(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Teste' })).codigo, 403);
   }
@@ -770,7 +807,7 @@ test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e históri
   assert.equal(atual.versao, jornada.versao);
   assert.deepEqual(await eventosSituacao(), []);
 
-  // Ativa → Suspensa exige motivo; Suspensa recusa nova suspensão e conclusão.
+  // Ativa → Suspensa exige motivo; Suspensa recusa nova suspensão e conclusão
   assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Aguardar exame externo' })).codigo, 200);
   jornada = await jornadaAtual(jornada.id);
   assert.equal(jornada.situacao, 'Suspensa');
@@ -778,7 +815,7 @@ test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e históri
   assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'concluir' })).codigo, 409);
   assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'reabrir' })).codigo, 422);
 
-  // Suspensa → Ativa com motivo; conclusão dispensa motivo e aceita pendência não impeditiva.
+  // Suspensa → Ativa exige motivo; conclusão dispensa motivo e aceita pendência não impeditiva
   assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'reabrir', motivo: 'Exame recebido' })).codigo, 200);
   jornada = await jornadaAtual(jornada.id);
   const pendencia = { motivo: 'Orientação de retorno', acao: 'Agendar retorno na APS', responsavel: 'Paciente', bloqueante: false };
@@ -790,7 +827,7 @@ test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e históri
   assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'concluir' })).codigo, 409);
   assert.equal((await profissional(caminho, 'POST', { versao: jornada.versao, acao: 'suspender', motivo: 'Teste' })).codigo, 409);
 
-  // Histórico: uma entrada por transição aceita, com origem, destino, motivo, autor e horário.
+  // Histórico: uma entrada por transição aceita, com origem, destino, motivo, autor e horário
   const historico = (await eventosSituacao()).sort((a, b) => a.at.localeCompare(b.at));
   assert.deepEqual(historico.map((evento) => [evento.from, evento.to, evento.reason]), [
     ['Ativa', 'Suspensa', 'Aguardar exame externo'],
@@ -804,6 +841,7 @@ test('CT05/RF012: caminhos válidos, justificativa, recusas previstas e históri
   assert.deepEqual((await estado(paciente)).events.filter((evento) => evento.journeyId === jornada.id && evento.type === 'journey-situation').length, 3);
 });
 
+// Bateria completa do CT06: data própria da solicitação, devolução, reenvio e reflexo nos outros perfis
 test('CT06/RF013: data da solicitação própria, estados, motivo e resultado nas visões de paciente e profissional', async () => {
   let jornada = await criar();
   const etapa = jornada.stages[0];
@@ -832,7 +870,7 @@ test('CT06/RF013: data da solicitação própria, estados, motivo e resultado na
   await conferirVisoes({ status: 'Solicitado', reason: '' });
   assert.equal((await estado(outroPaciente, 'PAC-002')).referrals.some((item) => item.id === protocolo), false);
 
-  // A data da solicitação não muda com a evolução do encaminhamento.
+  // A data da solicitação não muda conforme o encaminhamento evolui
   jornada = await jornadaAtual(jornada.id);
   assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Aguardando agendamento', dataSolicitacao: '2026-12-01' })).codigo, 200);
   await conferirVisoes({ status: 'Aguardando agendamento', reason: '' });
@@ -841,7 +879,7 @@ test('CT06/RF013: data da solicitação própria, estados, motivo e resultado na
   assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Devolvido' })).codigo, 422);
   assert.equal((await secretariado(`/api/encaminhamentos/${protocolo}`, 'PUT', { versao: jornada.versao, situacao: 'Devolvido', motivo: 'Guia sem assinatura' })).codigo, 200);
   await conferirVisoes({ status: 'Devolvido', reason: 'Guia sem assinatura', owner: 'Secretariado' });
-  // CT07: a devolução avisa paciente e equipe com jornada, etapa, motivo, ação, responsável, autor e horário.
+  // CT07: devolução avisa paciente e equipe com jornada, etapa, motivo, ação, responsável, autor e horário
   for (const cliente of [paciente, profissional, outroSecretariado]) {
     const avisos = (await avisosDaJornada(cliente, jornada.id)).filter((aviso) => aviso.title === 'Encaminhamento devolvido');
     assert.equal(avisos.length, 1);
@@ -861,7 +899,7 @@ test('CT06/RF013: data da solicitação própria, estados, motivo e resultado na
   assert.equal(evento.requestDate, '2026-11-28');
   assert.equal(evento.from, 'Aguardando agendamento');
 
-  // Sem data informada, a solicitação assume o dia do cadastro.
+  // Se não mandar data da solicitação, assume o dia de hoje no cadastro
   jornada = await jornadaAtual(jornada.id);
   const semData = await secretariado('/api/encaminhamentos', 'POST', { ...base, destino: 'Nefrologia', versao: jornada.versao, data: '2026-12-20' });
   assert.equal(semData.codigo, 201, JSON.stringify(semData.conteudo));
@@ -869,6 +907,7 @@ test('CT06/RF013: data da solicitação própria, estados, motivo e resultado na
   assert.equal((await estado(paciente)).referrals.find((item) => item.id === semData.conteudo.id).requestDate, hoje);
 });
 
+// Bateria completa do CT07: avisos por destinatário, filtro pro Secretariado, sem duplicata e leitura individual
 test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura e ausência de duplicatas', async () => {
   let jornada = await criar([{ nome: 'Exame de imagem', responsavel: 'Equipe hospitalar', preRequisitos: [] }]);
   const etapa = jornada.stages[0];
@@ -885,7 +924,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
     for (const [chave, valor] of Object.entries(esperado)) assert.equal(aviso[chave], valor, chave);
   };
 
-  // Registro: paciente e equipe hospitalar recebem; autor, Secretariado e outro paciente não.
+  // Registro: paciente e equipe hospitalar recebem; autor, Secretariado e outro paciente não
   const pendencia = { motivo: 'Preparo não informado', acao: 'Confirmar jejum de 8 horas', responsavel: 'Paciente', prazo: '2026-12-15', bloqueante: true };
   assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia }))).codigo, 200);
   for (const cliente of [paciente, outroProfissional]) {
@@ -895,7 +934,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
   }
   for (const cliente of [profissional, secretariado, outroSecretariado, outroPaciente]) assert.deepEqual(await avisosDaJornada(cliente, jornada.id), []);
 
-  // Atualização: novo aviso com os dados atualizados; Secretariado entra quando passa a ser responsável.
+  // Atualização: gera aviso novo; Secretariado entra na lista quando passa a ser responsável
   jornada = await jornadaAtual(jornada.id);
   const pendenciaId = jornada.stages[0].pending[0].id;
   const atualizada = { motivo: 'Guia de exame ausente', acao: 'Emitir a guia do exame', responsavel: 'Secretariado', prazo: '2026-12-12', bloqueante: true };
@@ -906,7 +945,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
   jornada = await jornadaAtual(jornada.id);
   assert.equal(jornada.stages[0].pending.length, 1);
   assert.equal(jornada.stages[0].pending[0].reason, atualizada.motivo);
-  // O Secretariado recebe o aviso sem o motivo clínico e com uma ação administrativa genérica.
+  // Pro Secretariado o aviso vai sem o motivo clínico e com texto administrativo genérico
   const avisoAdministrativo = { reason: '', action: 'Conferir pendência atribuída ao Secretariado.' };
   const conteudoPara = (cliente, conteudo) => ([secretariado, outroSecretariado].includes(cliente) ? { ...conteudo, ...avisoAdministrativo } : conteudo);
   for (const cliente of [paciente, outroProfissional, secretariado, outroSecretariado]) {
@@ -917,7 +956,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
   assert.deepEqual(await avisosDaJornada(profissional, jornada.id), []);
   assert.deepEqual(await avisosDaJornada(outroPaciente, jornada.id), []);
 
-  // Resolução: avisa o mesmo público e registra a resolução.
+  // Resolução: avisa o mesmo público e já grava o horário da resolução
   assert.equal((await profissional(caminho, 'PUT', dadosEtapa(jornada, 'Concluído', { resolverPendencia: true }))).codigo, 200);
   for (const cliente of [paciente, outroProfissional, secretariado, outroSecretariado]) {
     const avisos = await avisosCom(cliente, 'Pendência resolvida');
@@ -926,7 +965,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
     assert.ok(Date.parse(avisos[0].resolvedAt));
   }
 
-  // Sem duplicatas: um aviso por evento e destinatário, mesmo com nova gravação do mesmo evento.
+  // Sem duplicatas: fica só um aviso por evento e destinatário, mesmo chamando notificar de novo
   const doPaciente = await avisosDaJornada(paciente, jornada.id);
   assert.deepEqual(doPaciente.map((aviso) => aviso.title).sort(), ['Pendência atualizada', 'Pendência registrada', 'Pendência resolvida']);
   const { notificar } = require('../servidor/avisos.js');
@@ -936,7 +975,7 @@ test('CT07/RF003: avisos por evento e destinatário, conteúdo completo, leitura
   const contagem = await banco.query('SELECT usuario_id, evento_id, COUNT(*)::int AS n FROM notificacoes GROUP BY 1,2 HAVING COUNT(*) > 1');
   assert.deepEqual(contagem.rows, []);
 
-  // Leitura é individual: marcar como lido no paciente não altera o aviso da equipe.
+  // Leitura individual: marcar como lido no paciente não mexe no aviso da equipe
   const [avisoPaciente] = await avisosCom(paciente, 'Pendência atualizada');
   assert.equal((await paciente(`/api/avisos/${avisoPaciente.id}/ler`, 'POST', {})).codigo, 200);
   assert.equal((await avisosCom(outroProfissional, 'Pendência atualizada'))[0].readAt, null);

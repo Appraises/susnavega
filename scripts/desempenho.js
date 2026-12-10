@@ -1,3 +1,4 @@
+// Ensaio automatizado de desempenho (CT01 / RNF003): 1000 pacientes e trava de p95 <= 3000ms
 'use strict';
 
 const { randomUUID } = require('node:crypto');
@@ -9,12 +10,14 @@ const TOTAL_PACIENTES = 1000;
 const TOTAL_CONSULTAS = 30;
 const LIMITE_P95_MS = 3000;
 
+// Calcula o percentil (ex: p50, p95) em cima das amostras ordenadas
 function percentil(valores, p) {
   const ordenados = [...valores].sort((a, b) => a - b);
   const indice = Math.min(ordenados.length - 1, Math.max(0, Math.ceil((p / 100) * ordenados.length) - 1));
   return ordenados[indice];
 }
 
+// Resume os tempos coletados em min, p50, p95, max e média
 function resumir(tempos) {
   const soma = tempos.reduce((acc, item) => acc + item, 0);
   const ordenados = [...tempos].sort((a, b) => a - b);
@@ -29,6 +32,7 @@ function resumir(tempos) {
   };
 }
 
+// Insere em lotes de 200 os 1000 pacientes sintéticos, jornadas, etapas e eventos no banco de teste
 async function popularMassaSintetica(banco) {
   const agora = new Date().toISOString();
   const pacientes = [];
@@ -88,6 +92,7 @@ async function popularMassaSintetica(banco) {
   }
 }
 
+// Mede 30 buscas paginadas (alternando nome e CNS) + 30 consultas completas de histórico
 async function medirConsultas(endereco, cookie, indices) {
   const temposBusca = [];
   const temposHistorico = [];
@@ -116,6 +121,7 @@ async function medirConsultas(endereco, cookie, indices) {
   return { busca: resumir(temposBusca), historico: resumir(temposHistorico) };
 }
 
+// Cria um schema isolado no banco _test, sobe a API, mede rodada fria e aquecida e limpa tudo no final
 async function executar() {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error('Configure TEST_DATABASE_URL apontando para um banco terminado em _test.');

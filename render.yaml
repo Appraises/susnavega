@@ -1,5 +1,5 @@
-# Blueprint do Render: cria o PostgreSQL e o serviço web do FLUXSUS.
-# No painel do Render: New > Blueprint > selecione este repositório.
+# Blueprint do Render: cria o banco PostgreSQL e o serviço web do FLUXSUS
+# No painel do Render: New > Blueprint > seleciona esse repositório
 databases:
   - name: fluxsus-banco
     plan: free

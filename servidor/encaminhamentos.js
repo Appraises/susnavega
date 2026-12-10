@@ -1,9 +1,11 @@
+// Regras dos encaminhamentos internos que o Secretariado gerencia
 'use strict';
 
 const { randomUUID } = require('node:crypto');
 const { exigir, texto, dataValida, permitir } = require('./validacao.js');
 const { carregarJornada, conferirVersao, exigirJornadaAberta, salvarEtapas } = require('./jornadas.js');
 
+// Mapa de transições válidas pra cada situação do encaminhamento
 const TRANSICOES = {
   Solicitado: ['Aguardando agendamento', 'Devolvido'],
   'Aguardando agendamento': ['Agendado', 'Devolvido'],
@@ -12,6 +14,7 @@ const TRANSICOES = {
   Realizado: []
 };
 
+// Filtros SQL e normalização de acento pra busca rápida de pacientes no Secretariado
 const jornadaAberta = "j.situacao NOT IN ('Suspensa', 'Concluída')";
 const etapaEncaminhavel = "e.dados->>'status' <> 'Concluído'";
 const jornadaComEtapas = `${jornadaAberta} AND EXISTS (
@@ -23,6 +26,7 @@ function removerAcentos(valor) {
   return valor.normalize('NFD').replace(/\p{M}/gu, '');
 }
 
+// Lista os encaminhamentos administrativos pro Secretariado (sem expor dados clínicos)
 async function listarEncaminhamentos(conexao, usuario) {
   permitir(usuario, 'secretariado');
   const consulta = await conexao.query(
@@ -41,6 +45,7 @@ async function listarEncaminhamentos(conexao, usuario) {
   return consulta.rows.map((registro) => formatarEncaminhamento(registro));
 }
 
+// Lista apenas paciente, jornada aberta e etapa não concluída pra popular o select de novo encaminhamento
 async function listarOpcoes(conexao, usuario) {
   permitir(usuario, 'secretariado');
   const consulta = await conexao.query(
@@ -64,6 +69,7 @@ async function listarOpcoes(conexao, usuario) {
   }));
 }
 
+// Busca paginada de pacientes pro Secretariado por nome ou prefixo do CPF (devolve só id e nome, sem documento)
 async function buscarPacientesEncaminhamento(conexao, usuario, busca, pagina = 1) {
   permitir(usuario, 'secretariado');
   const limite = 8;
@@ -84,6 +90,7 @@ async function buscarPacientesEncaminhamento(conexao, usuario, busca, pagina = 1
   return { pacientes: consulta.rows.slice(0, limite), pagina, temProxima: consulta.rows.length > limite };
 }
 
+// Lista as jornadas abertas com etapa encaminhável pro paciente escolhido no Secretariado
 async function listarJornadasEncaminhamento(conexao, usuario, pacienteId) {
   permitir(usuario, 'secretariado');
   const consulta = await conexao.query(`
@@ -94,6 +101,7 @@ async function listarJornadasEncaminhamento(conexao, usuario, pacienteId) {
   return { jornadas: consulta.rows };
 }
 
+// Lista as etapas ainda abertas e a versão atual da jornada selecionada pro encaminhamento
 async function listarEtapasEncaminhamento(conexao, usuario, pacienteId, jornadaId) {
   permitir(usuario, 'secretariado');
   const consulta = await conexao.query(`
@@ -106,6 +114,7 @@ async function listarEtapasEncaminhamento(conexao, usuario, pacienteId, jornadaI
   return { etapas, versaoJornada: consulta.rows[0]?.versao ?? null };
 }
 
+// Formata o registro do banco pro objeto que a tela espera (já puxando a pendência REF- se tiver aberta)
 function formatarEncaminhamento(registro) {
   const pendencias = Array.isArray(registro.pendencias) ? registro.pendencias : [];
   const pendencia = pendencias.find((item) => item.id === `REF-${registro.id}` && item.status === 'Aberta');
@@ -131,9 +140,13 @@ function formatarEncaminhamento(registro) {
   };
 }
 
+// Cria ou atualiza um encaminhamento dentro de transação
+// Quando devolve, abre pendência bloqueante REF- na etapa; quando reenvia, resolve ela e avisa os outros perfis
 async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
+  // Só o Secretariado pode mexer no protocolo
   permitir(usuario, 'secretariado');
 
+  // Com ID a gente trava e busca o protocolo pra atualizar; sem ID cria um novo
   let registro;
   if (id) {
     const consulta = await conexao.query('SELECT * FROM encaminhamentos WHERE id = $1 FOR UPDATE', [id]);
@@ -141,6 +154,7 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
     registro = consulta.rows[0];
   }
 
+  // Trava a jornada no banco e confere se a tela tá com a versão atual (evita sobrescrever edição de outra pessoa)
   const jornadaId = registro?.jornada_id || texto(dados.jornadaId, 'jornada', true, 80);
   const jornada = await carregarJornada(conexao, jornadaId, true);
   conferirVersao(jornada, dados.versao);
@@ -151,6 +165,7 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
   exigir(etapa, 'A etapa não pertence à jornada informada.', 422);
   exigir(etapa.status !== 'Concluído', 'Não é possível encaminhar uma etapa concluída.', 409);
 
+  // Se já existe, segue o mapa de transições; se é novo, sempre começa como Solicitado
   const situacao = texto(dados.situacao, 'situação', true, 40);
   if (registro) {
     exigir(TRANSICOES[registro.situacao]?.includes(situacao), 'Transição de encaminhamento não permitida.', 409);
@@ -158,15 +173,17 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
     exigir(situacao === 'Solicitado', 'Um novo encaminhamento começa como Solicitado.');
   }
 
+  // Na atualização mantém jornada, etapa, destino e datas originais; se tá devolvido o motivo é obrigatório
   const motivo = texto(dados.motivo, 'motivo da devolução', situacao === 'Devolvido', 1000);
   const destino = registro?.destino || texto(dados.destino, 'destino interno', true, 150);
   const data = registro?.data || dataValida(dados.data);
-  // DEC08: a data da solicitação é própria do encaminhamento; sem informação, vale o dia do cadastro.
+  // DEC08: a data da solicitação é própria do encaminhamento e não muda depois; se não vier, usa o dia de hoje
   const dataSolicitacao = registro?.data_solicitacao
     || dataValida(dados.dataSolicitacao || new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }));
   const protocolo = registro?.id || `ENC-${randomUUID().slice(0, 8).toUpperCase()}`;
   const agora = new Date().toISOString();
 
+  // Atualiza o protocolo existente ou insere um novo no banco
   if (registro) {
     await conexao.query(
       `UPDATE encaminhamentos
@@ -183,9 +200,11 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
     );
   }
 
+  // ID fixo derivado do protocolo pra achar a mesma pendência depois
   const pendenciaId = `REF-${protocolo}`;
   let pendencia = etapa.pending.find((item) => item.id === pendenciaId);
   if (situacao === 'Devolvido') {
+    // Na devolução abre pendência bloqueante com motivo, ação e responsável
     if (!pendencia) {
       pendencia = { id: pendenciaId, createdAt: agora };
       etapa.pending.push(pendencia);
@@ -198,10 +217,12 @@ async function salvarEncaminhamento(conexao, usuario, dados, id = null) {
       owner: 'Secretariado'
     });
   } else if (registro?.situacao === 'Devolvido' && pendencia?.status === 'Aberta') {
+    // Quando o protocolo volta a andar, resolve a pendência que tinha sido aberta pra ele
     pendencia.status = 'Resolvida';
     pendencia.resolvedAt = agora;
   }
 
+  // Monta o evento de histórico e o aviso pra mudança refletir nos outros perfis
   const evento = {
     type: 'referral',
     stageId: etapa.id,

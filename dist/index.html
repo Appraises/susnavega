@@ -11,6 +11,7 @@
 <link href="./styles.css?v=gestao-secretariado" rel="stylesheet"/>
 </head>
 <body>
+<!-- Tela de login com as contas de demonstração -->
 <main aria-labelledby="auth-title" class="auth-shell" id="auth-screen">
 <div class="auth-panel">
 <img alt="FLUXSUS" class="auth-logo" height="48" src="./assets/fluxsus-logo.svg" width="196"/>
@@ -38,6 +39,7 @@
 </main>
 <div class="app-shell" hidden="">
 <main class="main-area">
+<!-- Cabeçalho, menu de navegação e perfil logado -->
 <header class="topbar">
 <div class="header-main">
 <div class="brand">
@@ -92,6 +94,7 @@
 </div>
 </header>
 
+<!-- Painel de indicadores pro perfil de gestão -->
 <section id="manager-dashboard" class="screen" aria-labelledby="manager-title">
 <div class="page-heading"><div><h1 id="manager-title">Indicadores da Gestão</h1><p>Visão agregada do atendimento e dos gargalos do hospital.</p></div></div>
 <div id="manager-indicators"></div>
@@ -103,6 +106,7 @@
   <div id="manager-detail-content" class="manager-detail-content" aria-live="polite"></div>
 </dialog>
 </section>
+<!-- Tela do Secretariado pra listar e atualizar encaminhamentos -->
 <section aria-labelledby="secretariat-referrals-title" class="screen professional-screen" id="secretariat-referrals">
 <div class="page-heading">
 <div><span class="eyebrow teal">ÁREA DO SECRETARIADO</span><h1 id="secretariat-referrals-title">Encaminhamentos internos</h1><p>Registre solicitações e acompanhe cada atualização enviada às jornadas.</p></div>
@@ -117,6 +121,7 @@
 <p class="demo-note">Os dados desta tela são sintéticos. Ações e atualizações ficam registradas com autoria e horário.</p>
 </section>
 
+<!-- Home do paciente com as jornadas e o cartão de destaque -->
 <section aria-labelledby="patient-home-title" class="screen active" id="patient-home">
 <div class="page-heading">
 <div>
@@ -160,6 +165,7 @@
 <a href="#">Ver jornadas concluídas →</a>
 </div>
 </section>
+<!-- Trilha da jornada e painel de detalhes das etapas -->
 <section aria-labelledby="patient-journey-title" class="screen" id="patient-journey">
 <div class="breadcrumb"><button data-screen="patient-home">← Início</button><span>/</span><span class="journey-breadcrumb-title">Acompanhamento cardiológico</span></div>
 <div class="journey-heading">
@@ -211,6 +217,7 @@
 <div class="referral-list" data-journey-referrals></div>
 </section>
 </section>
+<!-- Busca de paciente na área do profissional -->
 <section aria-labelledby="professional-search-title" class="screen professional-screen" id="professional-search">
 <div class="page-heading compact">
 <div><span class="eyebrow teal">ÁREA PROFISSIONAL</span><h1 id="professional-search-title">Buscar paciente</h1><p>Localize um paciente para consultar suas jornadas de cuidado.</p></div>
@@ -230,7 +237,9 @@
 </div>
 </div>
 </section>
+<!-- Importação manual de resultado sintético (FHIR) -->
 <section id="professional-import" class="screen professional-screen" aria-labelledby="import-title"><div class="page-heading"><div><span class="eyebrow teal">DADOS SINTÉTICOS</span><h1 id="import-title">Resultados sintéticos</h1><p>Importação manual de um Bundle FHIR R4 sintético.</p></div></div><article class="flow-evidence"><h2>Receber resultado de demonstração</h2><p id="import-patient"></p><p>O exemplo usa os recursos Patient e Observation do paciente aberto na área profissional. A importação verifica os campos usados pelo FLUXSUS.</p><form id="import-form"><button type="button" class="ghost-button" id="load-fhir-example">Carregar exemplo sintético</button><label style="display:block;margin:20px 0">Conteúdo JSON<textarea id="import-json" rows="12" required style="display:block;width:100%;margin-top:12px;padding:15px;font:14px monospace;border:1px solid #a6bfca;border-radius:10px"></textarea></label><button class="primary-button" type="submit">Validar campos e importar</button><p id="import-message" role="status"></p></form><div id="import-results"></div><p>Para associar um resultado à jornada, o profissional precisa revisar e confirmar o vínculo na gestão da jornada.</p></article></section>
+<!-- Histórico de jornadas do paciente selecionado -->
 <section aria-labelledby="professional-history-title" class="screen professional-screen" id="professional-history">
 <div class="breadcrumb"><button data-screen="professional-search">← Busca</button><span>/</span><span>Maria da Conceição Costa</span></div>
 <div class="patient-header">
@@ -255,6 +264,7 @@
 <aside class="activity-card"><span class="eyebrow">ATIVIDADE RECENTE</span><h2>Histórico resumido</h2><div class="activity-item"><span></span><div><strong>Consulta registrada</strong><small>18 set. · Dr. Eduardo Lima</small></div></div><div class="activity-item"><span></span><div><strong>Exame agendado</strong><small>16 set. · Secretariado</small></div></div><div class="activity-item"><span></span><div><strong>Triagem concluída</strong><small>03 set. · Enf. Carla Reis</small></div></div></aside>
 </div>
 </section>
+<!-- Formulário pra criar uma jornada nova -->
 <section aria-labelledby="professional-create-title" class="screen professional-screen" id="professional-create">
 <div class="breadcrumb"><button data-screen="professional-history">← Maria da Conceição</button><span>/</span><span>Nova jornada</span></div>
 <div class="form-layout">
@@ -297,6 +307,7 @@
 <aside class="form-summary"><span class="eyebrow teal">RESUMO</span><h2>Nova jornada</h2><div class="summary-patient"><span class="avatar">MC</span><span><strong>Maria da Conceição</strong><small>CNS · •••• 4821</small></span></div><dl><div><dt>Tipo</dt><dd>Especializado</dd></div><div><dt>Etapas</dt><dd>3 definidas</dd></div><div><dt>Responsável</dt><dd>Hospital Universitário</dd></div></dl><div class="info-box">Após salvar, a jornada ficará disponível para o paciente em qualquer navegador conectado ao servidor.</div></aside>
 </div>
 </section>
+<!-- Tela da equipe pra acompanhar e atualizar a jornada -->
 <section aria-labelledby="professional-manage-title" class="screen professional-screen" id="professional-manage">
 <div class="breadcrumb"><button data-screen="professional-history">← Histórico da paciente</button><span>/</span><span>JN-2048</span></div>
 <div class="manage-heading"><div><span class="status-pill active-status"><i></i> Em andamento</span><h1 id="professional-manage-title">Acompanhamento cardiológico</h1><p>Maria da Conceição Costa · JN-2048</p></div><div class="manage-actions"><button class="ghost-button" id="open-situation-modal">Alterar situação</button><button class="primary-button" id="open-update-modal">Atualizar etapa</button></div></div>
@@ -416,6 +427,7 @@
 <form method="dialog"><button class="primary-button" type="submit">Fechar</button></form>
 </dialog>
 <div aria-live="polite" class="toast" role="status"><span>✓</span><div><strong>Alteração salva</strong><small>A jornada foi atualizada com sucesso.</small></div></div>
+<!-- Carrega helpers e regras antes do script principal da tela -->
 <script src="./model.js"></script>
 <script src="./formatacao.js"></script>
 <script src="./api.js"></script>

@@ -1,6 +1,7 @@
+// Com cookie HttpOnly o navegador manda a sessão direto, sem expor o token pro JS da tela
 'use strict';
 
-// A sessão fica em um cookie HttpOnly. O navegador não guarda cópia do banco.
+// Manda o request pra API com cookie same-origin, lê o JSON e transforma erros HTTP em mensagem pra tela
 async function requisitarApi(caminho, metodo = 'GET', dados) {
   let resposta;
   try {

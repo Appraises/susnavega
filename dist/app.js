@@ -1,5 +1,7 @@
+// Script principal da interface: renderização das telas, modais e eventos
 'use strict';
 
+// Liga a interface com as regras compartilhadas do model.js
 const Model = window.FluxsusModel;
 const screens = [...document.querySelectorAll('.screen')];
 const menuButton = document.querySelector('.mobile-menu');
@@ -36,13 +38,16 @@ let professionalJourneyId = patientJourneyId;
 let patientStageId = null;
 let professionalStageId = null;
 
+// Busca uma jornada pelo id ou cai pra primeira da lista
 function findJourney(id) { return state.journeys.find((journey) => journey.id === id); }
 function selectedJourney(id) { return findJourney(id) || state.journeys[0]; }
 
+// Reaproveita o cálculo de progresso que já tá no model.js
 function progress(journey) {
   return Model.progress(journey);
 }
 
+// Mapeia o status da etapa pra classe visual certa
 function statusClass(status) {
   if (status === 'Agendado') return 'scheduled';
   if (status === 'Pendente' || status === 'Devolvido') return 'pending-status';
@@ -52,16 +57,19 @@ function statusClass(status) {
   return 'active-status';
 }
 
+// Monta o badge de status que aparece nos cards
 function statusPill(status) {
   return `<span class="status-pill ${statusClass(status)}"><i></i>${escaparHtml(status)}</span>`;
 }
 
+// Escolhe o ícone da especialidade da jornada
 function journeySymbol(journey) {
   if (/cardio/i.test(journey.title)) return { glyph: '♥', css: 'cardio' };
   if (/oftal/i.test(journey.title)) return { glyph: '◉', css: 'eye' };
   return { glyph: '✚', css: 'generic' };
 }
 
+// Mostra um toast rápido na tela sem tirar o usuário daqui
 function showToast(title, message) {
   const toast = document.querySelector('.toast');
   toast.querySelector('strong').textContent = title;
@@ -71,12 +79,14 @@ function showToast(title, message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 4200);
 }
 
+// Fecha o menu do celular depois que a pessoa navega
 function closeMenu() {
   document.body.classList.remove('menu-open');
   menuButton.setAttribute('aria-expanded', 'false');
   menuButton.setAttribute('aria-label', 'Abrir menu');
 }
 
+// Volta pra tela de login e fecha os modais/painéis abertos
 function showLogin() {
   closeNotifications();
   document.querySelector('#help-dialog').close();
@@ -90,6 +100,7 @@ function showLogin() {
   notificationPanel.querySelector('.notification-list').replaceChildren();
 }
 
+// Ajusta o menu e o perfil de acordo com quem tá logado
 function applySession() {
   if (!session) { showLogin(); return; }
   document.querySelector('#auth-screen').hidden = true;
@@ -110,6 +121,7 @@ function applySession() {
   else showScreen(manager ? 'manager-dashboard' : professional ? 'professional-search' : 'secretariat-referrals');
 }
 
+// Restaura qual jornada/etapa do paciente tava aberta pelo histórico do navegador
 function restaurarTelaPaciente() {
   const tela = history.state?.telaPaciente;
   const jornada = tela?.pacienteId === state.patient.id ? findJourney(tela.jornadaId) : null;
@@ -118,6 +130,7 @@ function restaurarTelaPaciente() {
   showScreen(jornada ? 'patient-journey' : 'patient-home', { restaurando: true, encaminhamentoId: tela?.encaminhamentoId });
 }
 
+// Salva a navegação do paciente no history pra o botão Voltar do navegador funcionar direito
 function registrarTelaPaciente(tela, { restaurando = false, encaminhamentoId = null } = {}) {
   const jornadaId = tela === 'patient-journey' ? patientJourneyId : null;
   const anterior = history.state?.telaPaciente;
@@ -131,6 +144,7 @@ window.addEventListener('popstate', () => {
   if (session?.role === 'patient') restaurarTelaPaciente();
 });
 
+// Troca de tela, confere se o perfil pode abrir ela e marca o item ativo no menu
 function showScreen(id, opcoes = {}) {
   if (!state.journeys.length && id === 'patient-journey') {
     id = 'patient-home';
@@ -155,6 +169,7 @@ function showScreen(id, opcoes = {}) {
   window.scrollTo({ top: 0, behavior: movimentoDaRolagem() });
 }
 
+// Renderiza a home do paciente com as jornadas e o cartão de destaque no topo
 function renderPatientHome() {
   document.querySelector('#patient-home h1').textContent = 'Olá, ' + (session?.role === 'patient' ? session.name.split(' ')[0] : state.patient.shortName.split(' ')[0]);
   const active = state.journeys.filter((journey) => Model.journeyStatus(journey) !== 'Concluída');
@@ -220,6 +235,7 @@ function renderPatientHome() {
   concludedLink.textContent = showCompleted ? 'Ver jornadas em andamento →' : 'Ver jornadas concluídas →';
 }
 
+// Desenha a curva SVG que liga as bolinhas da trilha
 function curvedPath(points, mobile = false) {
   if (!points.length) return '';
   let path = `M ${points[0].x} ${points[0].y}`;
@@ -233,6 +249,7 @@ function curvedPath(points, mobile = false) {
   return path;
 }
 
+// Monta a trilha da jornada do paciente, o anel de progresso e as bolinhas
 function renderPatientJourney() {
   const journey = selectedJourney(patientJourneyId);
   if (!journey) return;
@@ -286,6 +303,7 @@ function renderPatientJourney() {
   renderEncaminhamentosDaJornada('#patient-referrals', journey.id);
 }
 
+// Abre o painel com os detalhes da etapa que o paciente clicou
 function renderPatientDetail(journey) {
   const stage = journey?.stages.find((item) => item.id === patientStageId);
   const panel = document.getElementById('patient-stage-detail');
@@ -319,6 +337,7 @@ function renderPatientDetail(journey) {
   positionPatientDetail();
 }
 
+// Posiciona o painel de detalhes preso perto da etapa clicada no desktop (no celular fica em fluxo normal)
 function positionPatientDetail() {
   const panel = document.getElementById('patient-stage-detail');
   const card = panel.closest('.timeline-card');
@@ -348,10 +367,12 @@ function positionPatientDetail() {
   card.style.setProperty('--detail-space', `${extra}px`);
 }
 
+// Respeita a preferência do sistema por menos animação na rolagem
 function movimentoDaRolagem() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 }
 
+// Leva o foco e o scroll pro encaminhamento ou detalhe da etapa aberta
 function rolarParaDetalhePaciente(encaminhamentoId) {
   const encaminhamento = encaminhamentoId && document.querySelector(`#patient-referrals [data-referral-id="${CSS.escape(encaminhamentoId)}"]`);
   const painel = document.getElementById('patient-stage-detail');
@@ -367,10 +388,12 @@ function rolarParaDetalhePaciente(encaminhamentoId) {
   return true;
 }
 
+// Filtra os encaminhamentos que pertencem à jornada informada
 function encaminhamentosDaJornada(jornadaId) {
   return (state.referrals || []).filter((item) => item.journey === jornadaId);
 }
 
+// Define a classe CSS de acordo com a situação do encaminhamento
 function classeSituacaoEncaminhamento(situacao) {
   if (situacao === 'Devolvido') return 'returned';
   if (situacao === 'Realizado') return 'complete';
@@ -381,6 +404,7 @@ function textoDataEncaminhamento(data) {
   return data ? dataPorExtenso(data) : 'Não informada';
 }
 
+// Monta o HTML do card de encaminhamento (com botão de atualizar quando é a tela do Secretariado)
 function cartaoEncaminhamento(encaminhamento, administrativo = false) {
   const atualizadoEm = encaminhamento.updatedAt ? dataDoEvento(encaminhamento.updatedAt) : 'Não informado';
   const transicoes = {
@@ -411,6 +435,7 @@ function cartaoEncaminhamento(encaminhamento, administrativo = false) {
   </article>`;
 }
 
+// Exibe os encaminhamentos vinculados dentro da tela da jornada
 function renderEncaminhamentosDaJornada(elemento, jornadaId) {
   const secao = document.querySelector(elemento);
   const lista = secao.querySelector('[data-journey-referrals]');
@@ -421,6 +446,7 @@ function renderEncaminhamentosDaJornada(elemento, jornadaId) {
     : '';
 }
 
+// Atualiza os contadores e a lista de encaminhamentos na tela do Secretariado
 function renderSecretariat() {
   const encaminhamentos = state.referrals || [];
   document.querySelector('#referral-count-active').textContent = String(encaminhamentos.filter((item) => !['Realizado', 'Devolvido'].includes(item.status)).length);
@@ -434,6 +460,7 @@ function renderSecretariat() {
 let paginaDaBusca = 1;
 let ultimaBusca = 0;
 
+// Busca paginada de pacientes (10 por página); ignora resposta antiga se o profissional digitar de novo
 async function renderSearch(pagina = 1) {
   if (session?.role !== 'professional') return;
   const sessaoDaBusca = session;
@@ -455,6 +482,7 @@ async function renderSearch(pagina = 1) {
   }
 }
 
+// Mostra o resumo, jornadas e histórico do paciente selecionado pro profissional
 function renderProfessionalHistory() {
   document.querySelector('#professional-history-title').textContent = state.patient.name;
   document.querySelector('#professional-history .breadcrumb span:last-child').textContent = state.patient.name;
@@ -482,6 +510,7 @@ function renderProfessionalHistory() {
   activity.insertAdjacentHTML('beforeend', state.events.slice(0, 4).map((item) => `<div class="activity-item"><span></span><div><strong>${escaparHtml(item.title)}</strong><small>${escaparHtml(dataDoEvento(item.at))} · ${escaparHtml(item.actor)}</small></div></div>`).join(''));
 }
 
+// Monta a tela de gestão da jornada pro profissional (etapas, pendências, encaminhamentos, histórico e reúso)
 function renderProfessionalManage() {
   const journey = selectedJourney(professionalJourneyId);
   if (!journey) return;
@@ -522,6 +551,7 @@ function renderProfessionalManage() {
   renderEncaminhamentosDaJornada('#professional-referrals', journey.id);
 }
 
+// Atualiza o resumo lateral do form de criação de jornada
 function renderCreateSummary() {
   document.querySelector('#professional-create .breadcrumb button').textContent = '← ' + state.patient.shortName;
   document.querySelector('#professional-create input[disabled]').value = state.patient.name;
@@ -533,6 +563,7 @@ function renderCreateSummary() {
   values[2].textContent = document.querySelector('#journey-unit').value;
 }
 
+// Redesenha tudo na tela que depende do state atual, de acordo com o perfil logado
 function renderAll() {
   if (session?.role === 'manager') { renderizarGestor(); return; }
   renderNotifications();
@@ -549,10 +580,12 @@ function renderAll() {
   document.querySelector('#import-patient').textContent = 'Paciente selecionado: ' + state.patient.name + ' · ' + state.patient.id;
 }
 
+// Helpers do editor de etapas iniciais (criar, renumerar e reordenar na criação da jornada)
 function listarEtapas() {
   return [...editorEtapas.querySelectorAll('.stage-row')];
 }
 
+// Clona o template de etapa inicial e preenche nome e responsável
 function criarLinhaEtapa(nome = '', responsavel = 'Equipe hospitalar') {
   const linha = document.querySelector('#stage-template').content.firstElementChild.cloneNode(true);
   linha.dataset.chave = crypto.randomUUID();
@@ -563,6 +596,7 @@ function criarLinhaEtapa(nome = '', responsavel = 'Equipe hospitalar') {
   return linha;
 }
 
+// Acerta a numeração, botões subir/descer/remover e os pré-requisitos depois de mexer na ordem
 function renumerarEtapas() {
   const linhas = listarEtapas();
   linhas.forEach((linha, indice) => {
@@ -585,6 +619,7 @@ function renumerarEtapas() {
   renderCreateSummary();
 }
 
+// Move a linha de etapa pra cima ou pra baixo e renumera tudo
 function moverEtapa(linha, destino, depois) {
   if (depois) destino.after(linha);
   else destino.before(linha);
@@ -592,6 +627,7 @@ function moverEtapa(linha, destino, depois) {
   editorEtapas.querySelector('.stage-status').textContent = `Etapa movida para a posição ${listarEtapas().indexOf(linha) + 1}.`;
 }
 
+// Abre os campos de pendência quando marca registrar ou editar pendência no modal
 function togglePendingFields() {
   const editando = editPendingToggle.checked;
   const preencher = pendingToggle.checked || editando;
@@ -603,6 +639,7 @@ function togglePendingFields() {
   editPendingToggle.disabled = pendingToggle.checked || resolveToggle.checked;
 }
 
+// Preenche o modal de atualização com os valores atuais da etapa escolhida
 function fillModalStage() {
   const journey = selectedJourney(professionalJourneyId);
   const stage = journey?.stages.find((item) => item.id === professionalStageId);
@@ -629,6 +666,7 @@ function fillModalStage() {
   togglePendingFields();
 }
 
+// Abre e fecha o modal de atualizar etapa
 function openModal() {
   versaoEdicao = selectedJourney(professionalJourneyId)?.versao;
   if (session?.role !== 'professional') return;
@@ -652,6 +690,7 @@ function closeModal() {
   focusBeforeModal?.focus();
 }
 
+// Define quais mudanças de situação fazem sentido pro estado atual da jornada
 function situationOptions(journey) {
   const status = Model.journeyStatus(journey);
   if (status === 'Aguardando conclusão') return [{ value: 'complete', label: 'Concluir jornada' }];
@@ -659,6 +698,7 @@ function situationOptions(journey) {
   return journey.situacao === 'Planejada' ? [] : [{ value: 'suspend', label: 'Suspender jornada' }];
 }
 
+// Adapta o texto e a obrigatoriedade do motivo conforme a ação escolhida (suspender/concluir/reabrir)
 function updateSituationRule() {
   const journey = selectedJourney(professionalJourneyId);
   const action = document.querySelector('#situation-action').value;
@@ -677,6 +717,7 @@ function updateSituationRule() {
   situationModal.querySelector('.situation-rule').textContent = `${text} Somente o profissional pode alterar a situação. Suspensão e reabertura exigem motivo.`;
 }
 
+// Abre e fecha o modal de situação da jornada
 function openSituationModal() {
   versaoEdicao = selectedJourney(professionalJourneyId)?.versao;
   if (session?.role !== 'professional') return;
@@ -700,6 +741,7 @@ function closeSituationModal() {
   focusBeforeModal?.focus();
 }
 
+// Pede o motivo obrigatório quando o encaminhamento tá como Devolvido
 function mostrarMotivoDevolucao() {
   const precisaMotivo = document.querySelector('#referral-status').value === 'Devolvido';
   const campo = document.querySelector('#referral-reason-wrap');
@@ -707,6 +749,7 @@ function mostrarMotivoDevolucao() {
   document.querySelector('#referral-reason').required = precisaMotivo;
 }
 
+// Alterna os blocos de campos do modal entre cadastro novo e atualização
 function exibirCamposEncaminhamento(editando) {
   const criacao = document.querySelector('#referral-create-fields');
   const atualizacao = document.querySelector('#referral-update-fields');
@@ -714,6 +757,7 @@ function exibirCamposEncaminhamento(editando) {
   atualizacao.hidden = atualizacao.disabled = !editando;
 }
 
+// Abre o modal de encaminhamento no modo cadastro novo
 function abrirModalEncaminhamentoNovo() {
   if (session?.role !== 'secretariat') return;
   referralEditId = null;
@@ -731,6 +775,7 @@ function abrirModalEncaminhamentoNovo() {
   selecaoEncaminhamento.iniciar();
 }
 
+// Abre o modal de encaminhamento pra atualizar situação, devolver ou reenviar
 function abrirModalAtualizarEncaminhamento(id) {
   if (session?.role !== 'secretariat') return;
   const encaminhamento = (state.referrals || []).find((item) => item.id === id);
@@ -761,6 +806,7 @@ function abrirModalAtualizarEncaminhamento(id) {
   document.querySelector('#referral-status').focus();
 }
 
+// Fecha o modal de encaminhamento e limpa o id temporário
 function closeReferralModal() {
   selecaoEncaminhamento.cancelar();
   referralModal.classList.remove('open');
@@ -769,6 +815,7 @@ function closeReferralModal() {
   focusBeforeModal?.focus();
 }
 
+// Delegação global de cliques nos cards, abas, etapas e ações da tela
 document.addEventListener('click', async (event) => {
   if (event.target.closest('#new-referral-button')) { abrirModalEncaminhamentoNovo(); return; }
   const botaoAtualizarEncaminhamento = event.target.closest('[data-update-referral]');
@@ -818,6 +865,7 @@ document.addEventListener('click', async (event) => {
   if (event.target.closest('.insight-row a')) { event.preventDefault(); showCompleted = !showCompleted; renderPatientHome(); }
 });
 
+// Garante atalhos de teclado (Enter, Espaço, Esc) nas telas e modais
 document.addEventListener('keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[role="button"][data-screen]')) {
     event.preventDefault(); event.target.click();
@@ -868,6 +916,7 @@ document.querySelector('#login-form').addEventListener('submit', async (evento) 
   } finally { botao.disabled = false; }
 });
 
+// Faz logout na API, limpa o estado local e volta pra tela de login
 async function sairDaSessao() {
   try {
     await requisitarApi('/sair', 'POST', {});
@@ -930,6 +979,7 @@ editorEtapas.addEventListener('click', (evento) => {
   (botao.disabled ? linha.querySelector('.stage-name') : botao).focus();
 });
 
+// Confirmação do diálogo de remover etapa inicial (só remove se o usuário confirmar)
 confirmarRemocaoEtapa.addEventListener('close', () => {
   const linha = etapaParaRemover;
   etapaParaRemover = null;
@@ -943,6 +993,7 @@ confirmarRemocaoEtapa.addEventListener('close', () => {
   (linhas[indice + 1] || linhas[indice - 1]).querySelector('.stage-name').focus();
 });
 
+// Drag-and-drop pela alça pra reordenar as etapas iniciais na criação de jornada
 let arrasteEtapa;
 editorEtapas.addEventListener('pointerdown', (evento) => {
   const alca = evento.target.closest('.stage-grip');
@@ -967,6 +1018,7 @@ editorEtapas.addEventListener('pointermove', (evento) => {
   Object.assign(arrasteEtapa, { destino, depois });
 });
 
+// Finaliza o arraste da etapa, limpa os destaques visuais e aplica a nova posição se soltou num destino válido
 function terminarArrasteEtapa(evento) {
   if (arrasteEtapa?.ponteiro !== evento.pointerId) return;
   const { linha, destino, depois } = arrasteEtapa;
@@ -980,6 +1032,7 @@ function terminarArrasteEtapa(evento) {
 
 createForm.addEventListener('input', renderCreateSummary);
 createForm.addEventListener('change', renderCreateSummary);
+// Envia o form de criar jornada nova pro back
 createForm.addEventListener('submit', async (evento) => {
   evento.preventDefault();
   if (session?.role !== 'professional' || !createForm.reportValidity()) return;
@@ -1030,6 +1083,7 @@ document.querySelector('#stage-status').addEventListener('change', (event) => {
     togglePendingFields();
   }
 });
+// Envia a atualização de etapa e pendências pro back
 updateForm.addEventListener('submit', async (evento) => {
   evento.preventDefault();
   if (!updateForm.reportValidity()) return;
@@ -1055,6 +1109,7 @@ document.querySelector('.situation-close').addEventListener('click', closeSituat
 document.querySelector('.situation-cancel').addEventListener('click', closeSituationModal);
 situationModal.addEventListener('click', (event) => { if (event.target === situationModal) closeSituationModal(); });
 document.querySelector('#situation-action').addEventListener('change', updateSituationRule);
+// Envia a mudança de situação da jornada (suspender, concluir ou reabrir)
 situationForm.addEventListener('submit', async (evento) => {
   evento.preventDefault();
   if (!situationForm.reportValidity()) return;
@@ -1072,6 +1127,7 @@ document.querySelector('.referral-close').addEventListener('click', closeReferra
 document.querySelector('.referral-cancel').addEventListener('click', closeReferralModal);
 referralModal.addEventListener('click', (event) => { if (event.target === referralModal) closeReferralModal(); });
 document.querySelector('#referral-status').addEventListener('change', mostrarMotivoDevolucao);
+// Envia o cadastro ou atualização do encaminhamento do Secretariado
 referralForm.addEventListener('submit', async (evento) => {
   evento.preventDefault();
   if (!referralForm.reportValidity()) return;
@@ -1109,6 +1165,7 @@ referralForm.addEventListener('submit', async (evento) => {
   }
 });
 
+// Atualização manual pelo botão Atualizar (com feedback por toast e status acessível)
 async function atualizarPeloBotao(evento) {
   if (evento.currentTarget.closest('.mobile-actions')) {
     closeMenu();
@@ -1160,6 +1217,7 @@ patientDetailObserver.observe(document.querySelector('#patient-journey .timeline
 patientDetailObserver.observe(document.getElementById('patient-stage-detail'));
 iniciarAplicacao();
 
+// Mantém os checkboxes de pré-requisitos em dia com as etapas que estão no form
 function atualizarPreRequisitos() {
   const linhas = listarEtapas();
   linhas.forEach((linha) => {
@@ -1186,6 +1244,7 @@ editorEtapas.addEventListener('input', (evento) => {
   });
 });
 
+// Lista as próximas etapas e indica se cada uma tá disponível, bloqueada ou à espera de pré-requisito
 function renderDisponibilidade(seletor, jornada) {
   const painel = document.querySelector(seletor);
   const disponibilidade = jornada.stageAvailability || {};
@@ -1199,6 +1258,7 @@ function renderDisponibilidade(seletor, jornada) {
   }).join('')}</ul>`;
 }
 
+// Fecha o painel de avisos e devolve o foco pro sino quando precisa
 function closeNotifications(restoreFocus = false) {
   const wasOpen = !notificationPanel.hidden;
   notificationPanel.hidden = true;
@@ -1206,6 +1266,7 @@ function closeNotifications(restoreFocus = false) {
   if (restoreFocus && wasOpen) document.querySelector('.notification').focus();
 }
 
+// Atualiza a contagem de não lidos no sino e monta a lista de avisos no painel
 function renderNotifications() {
   const avisos = state.notifications || [];
   document.querySelector('.notification span').textContent = String(avisos.filter((aviso) => !aviso.readAt).length);
@@ -1318,6 +1379,7 @@ document.querySelector('#reuse-form').addEventListener('submit', async (evento) 
   } catch (erro) { document.querySelector('#reuse-error').textContent = erro.message; }
 });
 
+// Helpers do modal de confirmação de reúso de resultado FHIR
 function reuseResults() { return state.results || []; }
 
 
@@ -1333,6 +1395,7 @@ function fillReuseResults() {
 }
 document.querySelector('#reuse-result').addEventListener('change', showReuseResult);
 
+// Exibe os resultados já associados à jornada e o botão pra avaliar novo reúso
 function renderReuso(jornada) {
   const registros = jornada.stages.flatMap((etapa) => etapa.reusedResults || []);
   const bloqueada = ['Suspensa', 'Concluída'].includes(jornada.situacao);

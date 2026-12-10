@@ -1,3 +1,4 @@
+// Painel interativo da Gestão: KPIs, gráficos (prédios isométricos, barras, rosca, colunas) e modal de detalhes
 'use strict';
 
 const painelGestao = document.getElementById('manager-indicators');
@@ -17,15 +18,18 @@ const iconesSetoresGestao = new Map([
 let consultaDetalheGestao = 0;
 let pressionouForaDoDetalhe = false;
 
+// Soma a quantidade total de um grupo de indicadores
 function totalGestao(linhas) {
   return linhas.reduce((soma, { quantidade }) => soma + quantidade, 0);
 }
 
+// Monta os atributos data-* e aria pra abrir o diálogo de detalhes ao clicar no gráfico
 function atributosDetalheGestao({ grupo, unidade }, { situacao, quantidade }) {
   const resumo = `${numeroGestao.format(quantidade)} ${unidade[quantidade === 1 ? 0 : 1]}`;
   return `type="button" aria-haspopup="dialog" data-manager-group="${grupo}" data-manager-category="${escaparHtml(situacao)}" data-manager-summary="${resumo}"`;
 }
 
+// Desenha o gráfico de prédios isométricos pros gargalos (etapas bloqueadas por setor)
 function prediosGestao(grafico, linhas) {
   const intervaloMinimo = Math.max(1, linhas[0].quantidade / 4);
   const ordem = 10 ** Math.floor(Math.log10(intervaloMinimo));
@@ -64,6 +68,7 @@ function prediosGestao(grafico, linhas) {
   </div>`;
 }
 
+// Desenha as barras horizontais de pendências abertas destacando a fatia vencida em laranja
 function barrasGestao(grafico, linhas) {
   const maximo = linhas[0].quantidade;
   const barras = linhas.map((linha) => {
@@ -83,6 +88,7 @@ function barrasGestao(grafico, linhas) {
   return `<ul class="manager-chart-list" role="list">${barras}</ul>`;
 }
 
+// Desenha o gráfico de rosca pros encaminhamentos por situação com legenda clicável
 function roscaGestao(grafico, linhas) {
   const total = totalGestao(linhas);
   let acumulado = 0;
@@ -108,6 +114,7 @@ function roscaGestao(grafico, linhas) {
   </div>`;
 }
 
+// Desenha o gráfico de colunas pras jornadas por situação
 function colunasGestao(grafico, linhas) {
   const maximo = linhas[0].quantidade;
   const intervalos = Math.min(4, maximo);
@@ -126,6 +133,7 @@ function colunasGestao(grafico, linhas) {
   </div>`;
 }
 
+// Renderiza os 4 KPIs do topo e os 4 gráficos interativos no painel da Gestão
 function renderizarGestor() {
   if (!state.indicadores) return;
   const { pacientes, jornadas, encaminhamentos, pendencias, pendenciasVencidas, gargalos } = state.indicadores;
@@ -165,6 +173,7 @@ function renderizarGestor() {
     </section>`;
 }
 
+// Busca o detalhamento agregado na API e abre o modal quando o gestor clica em alguma categoria
 async function abrirDetalhesGestao(botao) {
   const { managerGroup: grupo, managerCategory: situacao, managerSummary: resumo } = botao.dataset;
   const consulta = ++consultaDetalheGestao;
@@ -190,6 +199,7 @@ async function abrirDetalhesGestao(botao) {
   }
 }
 
+// Fecha o modal de detalhes se o clique começou e terminou fora da caixa do diálogo
 function foraDoDetalheGestao(evento) {
   if (evento.target !== detalheGestao) return false;
   const { left, top, right, bottom } = detalheGestao.getBoundingClientRect();

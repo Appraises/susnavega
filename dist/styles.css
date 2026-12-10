@@ -1,3 +1,4 @@
+/* Paleta de cores base da interface */
 :root {
   color-scheme: light;
   --navy-950: #061f32;
@@ -569,7 +570,7 @@ input:disabled { color: var(--muted); background: #eef3f5; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* Evidence of dependencies, result reuse and referral propagation. */
+/* Blocos de dependências, reúso e encaminhamentos */
 .flow-evidence { margin-top:24px; padding:28px; border:1px solid #dce8ed; border-radius:20px; background:white; }
 .flow-evidence section + section { margin-top:28px; padding-top:24px; border-top:1px solid #e6edef; }
 .flow-evidence h2 { font-size:20px; margin:8px 0 12px; }
@@ -587,7 +588,7 @@ input:disabled { color: var(--muted); background: #eef3f5; }
 .reuse-dialog p { line-height:1.6; }
 #reuse-error { color:#a73920; }
 @media(max-width:640px) { .parallel-grid { grid-template-columns:1fr; } .flow-evidence { padding:18px; } }
-/* Formulário de dependências e indicadores do incremento funcional. */
+/* Estilo do form de dependências e dos cards de gestão */
 .dependencias-etapa { min-width: 0; margin: 0; padding: 6px 0 0; border: 0; }
 .dependencias-etapa legend { padding: 0; color: var(--navy-900); font-size: .75rem; font-weight: 800; }
 .stage-prerequisites { display: flex; flex-wrap: wrap; gap: 4px 8px; }
