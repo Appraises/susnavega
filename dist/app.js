@@ -387,6 +387,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
   const focused = spine.contains(document.activeElement) && document.activeElement.matches('.timeline-node')
     ? document.activeElement : null;
   const planned = journey.situacao === 'Planejada';
+  const currentStageId = patient ? (journey.nextStep || Model.nextStep(journey)).stageId : null;
   spine.dataset.journeyId = journey.id;
   spine.dataset.selectedStageId = selectedId || '';
   spine.style.setProperty('--spine-count', flow.length || 1);
@@ -401,6 +402,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
       ? journey.stageAvailability[stage.id] : Model.stageAvailability(journey, stage);
     const blockedBefore = !blockedHere && availability.blocked && stage.status !== 'Concluído';
     const done = stage.status === 'Concluído' && !blockedHere;
+    const current = stage.id === currentStageId && !done;
     const available = !planned && availability.available;
     const pending = (stage.pending || []).find((item) => item.status === 'Aberta' && item.owner === 'Paciente')
       || (stage.pending || []).find((item) => item.status === 'Aberta');
@@ -416,10 +418,12 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
     else if (stage.status === 'Aguardando' && availability.missing.length) status = 'Aguarda pré-requisitos';
     else if (stage.status === 'Aguardando' && available) status = 'Disponível';
     const control = patient ? `aria-expanded="${selected}"` : `aria-pressed="${selected}"`;
-    const label = !inBranch && stage.date ? dataResumida(stage.date).toUpperCase() : `ETAPA ${position}`;
+    const label = current ? 'ETAPA ATUAL' : !inBranch && stage.date ? dataResumida(stage.date).toUpperCase() : `ETAPA ${position}`;
+    const callout = pending ? pending.owner === 'Paciente' ? 'AÇÃO NECESSÁRIA' : 'PENDÊNCIA DA EQUIPE' : 'VOCÊ ESTÁ AQUI';
 
     const blockingClass = blockedHere ? 'blocks-progress' : blockedBefore ? 'blocked-prerequisite' : '';
-    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? 'done' : available ? 'available' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}" ${control}>
+    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? 'done' : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}" ${control} ${current ? 'aria-current="step"' : ''}>
+      ${current ? `<span class="current-callout" aria-hidden="true">${callout}</span><span class="pulse" aria-hidden="true"></span>` : ''}
       <span class="node-dot" aria-hidden="true">${blockedHere ? '!' : done ? '✓' : position}</span>
       <span class="node-copy"><span class="node-caption"><small>${escaparHtml(label)}</small><i class="node-chevron" aria-hidden="true"></i></span>
       <strong>${escaparHtml(stage.title)}</strong><em class="node-status">${escaparHtml(status)}</em>
@@ -682,7 +686,7 @@ function movimentoDaRolagem() {
 
 function mostrarAbertura(controle, painel) {
   if (painel.getBoundingClientRect().top > window.innerHeight - 100) {
-    controle.scrollIntoView({ block: 'start', behavior: movimentoDaRolagem() });
+    controle.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 }
 
