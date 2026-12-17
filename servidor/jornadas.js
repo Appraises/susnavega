@@ -4,6 +4,7 @@
 const { randomUUID } = require('node:crypto');
 const { notificar } = require('./avisos.js');
 const { exigir, texto, dataValida, permitir } = require('./validacao.js');
+const modelo = require('../dist/model.js');
 
 const SITUACOES_ETAPA = ['Aguardando', 'Agendado', 'Em andamento', 'Concluído', 'Pendente', 'Devolvido'];
 
@@ -30,6 +31,15 @@ function exigirJornadaAberta(jornada) {
 // Filtra só as pendências que ainda estão abertas
 function pendenciasAbertas(etapa) {
   return (etapa.pending || []).filter((pendencia) => pendencia.status === 'Aberta');
+}
+
+function exigirAusenciaDeImpedimento(etapas) {
+  const etapa = etapas[0];
+  if (!etapa) return;
+  const orientacao = modelo.blockingPendings(etapa).some((pendencia) => String(pendencia.id || '').startsWith('REF-'))
+    ? 'O Secretariado precisa tratar a pendência do encaminhamento.'
+    : 'Resolva a pendência ou desmarque o impedimento e confirme que reconhece os riscos antes de avançar.';
+  exigir(false, `Pendência impeditiva na etapa “${etapa.title}”. ${orientacao}`);
 }
 
 // Confere se cada pré-requisito aponta pra uma etapa válida da jornada
@@ -120,6 +130,7 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
   const observacao = texto(dados.observacao, 'observação', false);
   let aviso = null;
   let tituloEvento = 'Etapa atualizada';
+  let reconheceuRisco = false;
   exigir(!(dados.resolverPendencia && (dados.pendencia || dados.pendenciaId)), 'Resolva ou atualize a pendência em uma operação por vez.');
   if (dados.resolverPendencia) {
     const pendenciasResolvidas = pendenciasAbertas(etapa);
@@ -149,6 +160,10 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
     const responsavelAnterior = pendencia.owner;
     const responsavelPendencia = texto(entrada.responsavel, 'responsável pela pendência');
     exigir(['Paciente', 'Profissional de Saúde', 'Equipe hospitalar', 'Equipe APS', 'Secretariado'].includes(responsavelPendencia), 'Responsável pela pendência inválido.');
+    if (pendencia.blocking !== false && entrada.bloqueante === false) {
+      exigir(dados.reconheceuRisco === true, `Confirme que reconhece os riscos de retirar o impedimento na etapa “${etapa.title}”.`);
+      reconheceuRisco = true;
+    }
     Object.assign(pendencia, {
       reason: texto(entrada.motivo, 'motivo'), action: texto(entrada.acao, 'ação necessária'),
       owner: responsavelPendencia, dueDate: dataValida(entrada.prazo, false), blocking: entrada.bloqueante !== false,
@@ -168,15 +183,19 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
     tituloEvento = 'Pendência registrada';
     aviso = { ...pendencia, stageId: etapa.id, stageOwner: responsavel, title: tituloEvento };
   }
+  if (modelo.requiresStageClearance(etapa, dados.situacao)) {
+    exigirAusenciaDeImpedimento(modelo.stageBlockers({ stages: jornada.etapas }, etapa));
+  }
   if (['Em andamento', 'Concluído'].includes(dados.situacao)) {
     exigir(etapa.dependsOn.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
-    exigir(!pendenciasAbertas(etapa).some((pendencia) => pendencia.blocking !== false), 'Resolva as pendências impeditivas desta etapa.');
   }
   if (['Pendente', 'Devolvido'].includes(dados.situacao)) exigir(pendenciasAbertas(etapa).length, 'Informe motivo, ação e responsável pela pendência.');
   Object.assign(etapa, { status: dados.situacao, owner: responsavel, date: data, observation: observacao, updatedAt: new Date().toISOString() });
   if (jornada.situacao === 'Planejada' && ['Em andamento', 'Concluído'].includes(etapa.status)) jornada.situacao = 'Ativa';
   if (dados.resolverPendencia) tituloEvento = 'Pendência resolvida';
-  return salvarEtapas(conexao, jornada, usuario, tituloEvento, { stageId: etapa.id, before: anterior, after: etapa }, aviso);
+  const detalhes = { stageId: etapa.id, before: anterior, after: etapa };
+  if (reconheceuRisco) detalhes.reconheceuRisco = true;
+  return salvarEtapas(conexao, jornada, usuario, tituloEvento, detalhes, aviso);
 }
 
 // Só aceita transições válidas pra situação atual; pra concluir exige tudo pronto e sem pendência bloqueante
@@ -195,8 +214,8 @@ async function alterarSituacao(conexao, usuario, id, dados) {
     jornada.situacao = 'Ativa';
   } else if (dados.acao === 'concluir') {
     exigir(anterior === 'Ativa', 'A jornada precisa estar ativa para ser concluída.', 409);
+    exigirAusenciaDeImpedimento(jornada.etapas.filter((etapa) => modelo.blockingPendings(etapa).length));
     exigir(jornada.etapas.every((etapa) => etapa.status === 'Concluído'), 'Conclua todas as etapas antes de concluir a jornada.');
-    exigir(!jornada.etapas.some((etapa) => pendenciasAbertas(etapa).some((pendencia) => pendencia.blocking !== false)), 'Resolva as pendências impeditivas.');
     jornada.situacao = 'Concluída';
   } else exigir(false, 'Ação inválida.');
   // Quando reabre, muda só a situação da jornada e preserva tudo das etapas

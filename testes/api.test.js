@@ -183,6 +183,56 @@ test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos doi
   assert.equal((await profissional(`/api/jornadas/${jornada.id}/etapas/${jornada.stages[2].id}`, 'PUT', dadosEtapa(jornada))).codigo, 422);
 });
 
+test('pendência impeditiva trava as etapas dependentes e exige reconhecimento registrado para retirar o bloqueio', async () => {
+  let jornada = await criar([
+    { nome: 'Triagem', responsavel: 'Equipe', preRequisitos: [] },
+    { nome: 'Exame', responsavel: 'Equipe', preRequisitos: [0] },
+    { nome: 'Retorno', responsavel: 'Equipe', preRequisitos: [1] },
+    { nome: 'Orientação em paralelo', responsavel: 'Equipe', preRequisitos: [] }
+  ]);
+  const [triagem, exame, retorno, orientacao] = jornada.stages;
+  const atualizar = (stage, status, adicionais) =>
+    profissional(`/api/jornadas/${jornada.id}/etapas/${stage.id}`, 'PUT', dadosEtapa(jornada, status, adicionais));
+  const pendencia = { motivo: 'Falta de documento', acao: 'Apresentar documento', responsavel: 'Paciente', bloqueante: true };
+  assert.equal((await atualizar(triagem, 'Pendente', { pendencia })).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  const versaoComBloqueio = jornada.versao;
+  const pendenciaId = jornada.stages[0].pending[0].id;
+  assert.deepEqual(jornada.stageAvailability[retorno.id].blockingStageIds, [triagem.id]);
+  assert.deepEqual(jornada.stageAvailability[orientacao.id].blockingStageIds, []);
+
+  for (const [stage, status] of [[triagem, 'Concluído'], [exame, 'Agendado'], [retorno, 'Em andamento']]) {
+    const recusa = await atualizar(stage, status);
+    assert.equal(recusa.codigo, 422);
+    assert.match(recusa.conteudo.mensagem, /Pendência impeditiva na etapa “Triagem”/);
+  }
+  const retirarBloqueio = { pendenciaId, pendencia: { ...pendencia, bloqueante: false } };
+  const recusa = await atualizar(triagem, 'Concluído', retirarBloqueio);
+  assert.equal(recusa.codigo, 422);
+  assert.match(recusa.conteudo.mensagem, /reconhece os riscos/);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal(jornada.versao, versaoComBloqueio);
+  assert.equal(jornada.stages[0].pending[0].blocking, true);
+
+  assert.equal((await atualizar(orientacao, 'Concluído')).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  const concluirJornada = await profissional(`/api/jornadas/${jornada.id}/situacao`, 'POST', { versao: jornada.versao, acao: 'concluir' });
+  assert.equal(concluirJornada.codigo, 422);
+  assert.match(concluirJornada.conteudo.mensagem, /Pendência impeditiva na etapa “Triagem”/);
+  assert.equal((await atualizar(triagem, 'Concluído', { ...retirarBloqueio, reconheceuRisco: true })).codigo, 200);
+  const visao = await estado(paciente);
+  jornada = visao.journeys.find((item) => item.id === jornada.id);
+  assert.equal(jornada.stages[0].status, 'Concluído');
+  assert.equal(jornada.stages[0].pending[0].status, 'Aberta');
+  assert.equal(jornada.stages[0].pending[0].blocking, false);
+  assert.equal(jornada.stageAvailability[exame.id].available, true);
+  assert.equal(jornada.stageAvailability[retorno.id].available, false);
+  const evento = visao.events.find((item) => item.journeyId === jornada.id && item.title === 'Pendência atualizada');
+  assert.equal(evento.reconheceuRisco, true);
+  assert.equal(evento.actorId, 'US-002');
+  assert.ok(Date.parse(evento.at));
+});
+
 // Testa suspensão (com motivo pro paciente), conclusão e reabertura preservando as etapas
 test('RF012: só profissional altera situação; conclusão exige etapas prontas; reabrir preserva progresso', async () => {
   let jornada = await criar();
