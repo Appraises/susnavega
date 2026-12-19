@@ -85,11 +85,35 @@
     return state;
   }
 
+  function blockingPendings(stage) {
+    return (stage.pending || []).filter((item) => item.status === 'Aberta' && item.blocking !== false);
+  }
+
+  function stageBlockers(journey, stage) {
+    const stages = new Map(journey.stages.map((item) => [item.id, item]));
+    const visited = new Set();
+    const next = [stage];
+    const blockers = [];
+    while (next.length) {
+      const current = next.pop();
+      if (!current || visited.has(current.id)) continue;
+      visited.add(current.id);
+      if (blockingPendings(current).length) blockers.push(current);
+      for (const id of current.dependsOn || []) next.push(stages.get(id));
+    }
+    return blockers;
+  }
+
+  function requiresStageClearance(stage, status) {
+    return ['Em andamento', 'Concluído'].includes(status) || (status === 'Agendado' && stage.status !== status);
+  }
+
   // Checa se a etapa já pode andar, de acordo com pré-requisitos e bloqueios
   function stageAvailability(journey, stage) {
     const missing = (stage.dependsOn || []).filter((id) => journey.stages.find((item) => item.id === id)?.status !== 'Concluído');
-    const blocked = (stage.pending || []).some((item) => item.status === 'Aberta' && item.blocking !== false);
-    return { available: stage.status !== 'Concluído' && !missing.length && !blocked && !['Suspensa', 'Concluída'].includes(journey.situation), missing, blocked };
+    const blockingStageIds = stageBlockers(journey, stage).map((item) => item.id);
+    const blocked = blockingStageIds.length > 0;
+    return { available: stage.status !== 'Concluído' && !missing.length && !blocked && !['Suspensa', 'Concluída'].includes(journey.situation), missing, blocked, blockingStageIds };
   }
 
   // Filtra e ordena as etapas que já estão liberadas na jornada
@@ -113,6 +137,145 @@
       visiting.delete(stage.id); visited.add(stage.id);
     }
     journey.stages.forEach(visit);
+  }
+
+  function reachableStages(edges, from) {
+    const reached = new Set();
+    const next = [...edges.get(from)];
+    while (next.length) {
+      const id = next.pop();
+      if (reached.has(id)) continue;
+      reached.add(id);
+      next.push(...edges.get(id));
+    }
+    return reached.size;
+  }
+
+  function journeyFlow(journey) {
+    const stages = journey.stages;
+    const linearFlow = () => stages.map((stage) => ({ type: 'stage', stage }));
+    const order = new Map(stages.map((stage, index) => [stage.id, index]));
+    if (order.size !== stages.length) return linearFlow();
+
+    const prerequisites = new Map();
+    const dependents = new Map(stages.map((stage) => [stage.id, []]));
+    const remaining = new Map();
+    stages.forEach((stage, index) => {
+      const ids = Array.isArray(stage.dependsOn) ? stage.dependsOn : index ? [stages[index - 1].id] : [];
+      const uniqueIds = [...new Set(ids)];
+      prerequisites.set(stage.id, uniqueIds);
+      remaining.set(stage.id, uniqueIds.length);
+    });
+
+    for (const [id, required] of prerequisites) {
+      for (const predecessor of required) {
+        const following = dependents.get(predecessor);
+        if (!following) return linearFlow();
+        following.push(id);
+      }
+    }
+
+    const layers = [];
+    let visited = 0;
+    let ready = stages.filter((stage) => remaining.get(stage.id) === 0);
+    while (ready.length) {
+      layers.push(ready);
+      visited += ready.length;
+      const next = [];
+      for (const stage of ready) {
+        for (const id of dependents.get(stage.id)) {
+          const count = remaining.get(id) - 1;
+          remaining.set(id, count);
+          if (count === 0) next.push(stages[order.get(id)]);
+        }
+      }
+      ready = next.sort((a, b) => order.get(a.id) - order.get(b.id));
+    }
+    if (visited !== stages.length) return linearFlow();
+
+    const flow = [];
+    let branches = [];
+    function appendGroup() {
+      if (!branches.length) return;
+      const children = branches.flat();
+      const childIds = new Set(children.map((stage) => stage.id));
+      const edges = children.flatMap(({ id }) => prerequisites.get(id)
+        .filter((from) => childIds.has(from))
+        .map((from) => ({ from, to: id })));
+      flow.push({ type: 'group', id: children[0].id, layers: branches, stages: children, edges });
+      branches = [];
+    }
+
+    for (const layer of layers) {
+      const [stage] = layer;
+      // Só uma etapa ligada a todas as demais ordena a trilha inteira e separa grupos paralelos.
+      const separatesGroups = layer.length === 1
+        && reachableStages(prerequisites, stage.id) + reachableStages(dependents, stage.id) === stages.length - 1;
+      if (separatesGroups) {
+        appendGroup();
+        flow.push({ type: 'stage', stage });
+      } else {
+        branches.push(layer);
+      }
+    }
+    appendGroup();
+    return flow;
+  }
+
+  function placeBranchLayer(nearest, laneCount) {
+    let plans = [{ last: -1, lanes: [], bent: 0, distance: 0 }];
+    const byFit = (a, b) => a.bent - b.bent || a.distance - b.distance;
+
+    // Every lane is half a unit apart. Nodes on the same level keep at least one unit of space.
+    for (const [index, target] of nearest.entries()) {
+      const options = [];
+      const limit = laneCount - nearest.length + index;
+      for (let lane = index; lane <= limit; lane += 0.5) {
+        const distance = Math.abs(target.lane - lane);
+        let best;
+        for (const previous of plans) {
+          if (lane - previous.last < 1) continue;
+          const option = {
+            last: lane,
+            lanes: [...previous.lanes, lane],
+            bent: previous.bent + Number(target.straight && distance > 0),
+            distance: previous.distance + distance ** 2
+          };
+          if (!best || byFit(option, best) < 0) best = option;
+        }
+        options.push(best);
+      }
+      plans = options;
+    }
+    return plans.sort(byFit)[0].lanes;
+  }
+
+  function journeyBranchLayout(group) {
+    const { layers, edges } = group;
+    const laneCount = Math.max(0, ...layers.map((layer) => layer.length));
+    const incoming = new Map(group.stages.map((stage) => [stage.id, []]));
+    const outgoing = new Map(group.stages.map((stage) => [stage.id, 0]));
+    for (const { from, to } of edges) {
+      incoming.get(to).push(from);
+      outgoing.set(from, outgoing.get(from) + 1);
+    }
+
+    const positions = new Map();
+    const nodes = layers.flatMap((layer, level) => {
+      const nearest = layer.map((stage, index) => {
+        const parents = incoming.get(stage.id);
+        const centeredLane = layer.length === 1 ? (laneCount - 1) / 2 : index * (laneCount - 1) / (layer.length - 1);
+        const lane = parents.length
+          ? parents.reduce((sum, id) => sum + positions.get(id), 0) / parents.length
+          : centeredLane;
+        return { id: stage.id, lane, straight: parents.length === 1 && outgoing.get(parents[0]) === 1 };
+      }).sort((a, b) => a.lane - b.lane);
+
+      const lanes = placeBranchLayer(nearest, laneCount);
+      nearest.forEach(({ id }, index) => positions.set(id, lanes[index]));
+      return layer.map((stage) => ({ stage, level, lane: positions.get(stage.id) }));
+    });
+    return { nodes, edges, levelCount: layers.length, laneCount };
   }
 
   // Pega o índice da primeira etapa que ainda não acabou
@@ -158,5 +321,5 @@
     return { kind: 'waiting', title: 'Aguarde a conclusão dos pré-requisitos pela equipe.' };
   }
 
-  return { localDate, seedState, normalizeState, stageAvailability, availableStages, validateDependencies, currentIndex, progress, journeyStatus, openPendings, nextStep };
+  return { localDate, seedState, normalizeState, blockingPendings, stageBlockers, requiresStageClearance, stageAvailability, availableStages, validateDependencies, journeyFlow, journeyBranchLayout, currentIndex, progress, journeyStatus, openPendings, nextStep };
 });

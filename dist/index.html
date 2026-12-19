@@ -8,7 +8,7 @@
 <meta content="FLUXSUS para acompanhamento de jornadas de cuidado com dados sintéticos." name="description"/>
 <title>FLUXSUS — Jornadas de cuidado</title>
 <link href="./assets/fluxsus-symbol.svg" rel="icon" type="image/svg+xml"/>
-<link href="./styles.css?v=gestao-secretariado" rel="stylesheet"/>
+<link href="./styles.css?v=jornada-etapa-atual" rel="stylesheet"/>
 </head>
 <body>
 <!-- Tela de login com as contas de demonstração -->
@@ -176,39 +176,31 @@
 <div class="journey-layout">
 <article class="timeline-card">
 <div class="timeline-header"><div><span class="eyebrow teal">SUA JORNADA</span><h2>Você está na etapa 3 de 6</h2><p class="journey-hint">2 de 6 etapas concluídas. Selecione uma etapa para ver os detalhes.</p></div><div aria-label="2 de 6 etapas concluídas, 33 por cento" class="progress-ring" role="img"><span>33%</span></div></div>
-<div class="timeline-canvas">
-<svg aria-hidden="true" class="journey-path desktop-path" preserveaspectratio="none" viewbox="0 0 1000 240">
-<path class="path-shadow" d="M90 104 C170 104 170 150 250 150 S330 94 410 94 S490 150 570 150 S650 100 730 100 S810 146 890 146"></path>
-<path class="path-done" d="M90 104 C170 104 170 150 250 150 S330 94 410 94"></path>
-</svg>
-<svg aria-hidden="true" class="journey-path mobile-path" preserveaspectratio="none" viewbox="0 0 400 1020">
-<path class="path-shadow" d="M96 80 C96 160 304 160 304 260 S96 340 96 440 S304 520 304 620 S96 700 96 800 S304 880 304 980"></path>
-<path class="path-done" d="M96 80 C96 160 304 160 304 260 S96 340 96 440"></path>
-</svg>
-<button class="timeline-node done n1" data-step="referral"><span class="node-dot">✓</span><span class="node-copy"><small>28 AGO</small><strong>Encaminhamento recebido</strong><em>Concluído</em></span></button>
-<button class="timeline-node done n2" data-step="triage"><span class="node-dot">✓</span><span class="node-copy"><small>03 SET</small><strong>Triagem cardiológica</strong><em>Concluído</em></span></button>
-<button aria-current="step" class="timeline-node current n3 selected" data-step="exam"><span class="current-callout">VOCÊ ESTÁ AQUI</span><span class="pulse"></span><span class="node-dot">3</span><span class="node-copy"><small>ETAPA ATUAL</small><strong>Eletrocardiograma</strong><em>Agendado para 24 set.</em></span></button>
-<button class="timeline-node next n4" data-step="consult"><span class="node-dot">4</span><span class="node-copy"><small>PRÓXIMA</small><strong>Consulta cardiológica</strong><em>Prevista para 02 out.</em></span></button>
-<button class="timeline-node future n5" data-step="diagnosis"><span class="node-dot">5</span><span class="node-copy"><small>DEPOIS</small><strong>Avaliação e diagnóstico</strong><em>Aguardando</em></span></button>
-<button class="timeline-node future n6" data-step="followup"><span class="node-dot">6</span><span class="node-copy"><small>ETAPA FINAL</small><strong>Plano de acompanhamento</strong><em>Aguardando</em></span></button>
+<div class="journey-spine" id="patient-journey-spine">
+<svg class="journey-path journey-spine-path" aria-hidden="true"></svg>
+<ol class="journey-spine-track" aria-label="Fluxo de etapas da jornada" role="list"></ol>
+<div class="journey-detail-layer"></div>
 </div>
-<section class="detail-panel" id="patient-stage-detail" aria-labelledby="patient-stage-detail-title" hidden>
-<div class="panel-accent"></div>
-<div class="detail-top">
-<div class="detail-heading"><span class="eyebrow teal">ETAPA SELECIONADA</span><span class="status-pill scheduled">Agendado</span></div>
-<button class="ghost-button" id="close-patient-stage-detail" type="button">Fechar detalhes</button>
-</div>
-<h2 class="detail-title" id="patient-stage-detail-title" tabindex="-1">Eletrocardiograma</h2>
-<p class="detail-summary">Exame que registra a atividade elétrica do coração e ajuda na avaliação cardiológica.</p>
+<p class="empty-state" id="patient-journey-empty" hidden>Nenhuma etapa registrada nesta jornada.</p>
+<template id="patient-stage-detail-template">
+<section class="detail-panel journey-stage-detail">
+<header class="detail-top">
+<div class="detail-heading"><h2 class="detail-title" tabindex="-1"></h2><span class="status-pill"></span></div>
+<button class="ghost-button" data-close-stage-detail type="button" aria-label="Fechar detalhes">×</button>
+</header>
+<div class="journey-stage-detail-body">
+<p class="detail-summary"></p>
+<div class="stage-requirements" hidden><strong>Pré-requisitos</strong><ul></ul></div>
 <div class="detail-list">
 <div><span class="detail-icon">▣</span><span><small>Data prevista ou realizada</small><strong>24 de setembro</strong></span></div>
 <div><span class="detail-icon">⌖</span><span><small>Local</small><strong>Hospital Universitário — Bloco B</strong></span></div>
 <div><span class="detail-icon">♙</span><span><small>Responsável</small><strong>Setor de Cardiologia</strong></span></div>
 </div>
-<div class="pending-box"><div class="pending-title"><span>!</span><strong>Antes de ir</strong></div><p>Leve um documento com foto e chegue com 15 minutos de antecedência.</p></div>
-<p class="detail-source">Informações registradas pela equipe de saúde.</p>
-<footer>Dados sintéticos · Salvos no servidor</footer>
+<div class="pending-box"></div>
+<footer></footer>
+</div>
 </section>
+</template>
 </article>
 </div>
 <section class="journey-referrals" id="patient-referrals-availability" aria-label="Próximas etapas"></section>
@@ -314,13 +306,9 @@
 <div class="manage-grid">
 <article class="manage-timeline">
 <div class="section-heading"><div><span class="eyebrow">LINHA DO TEMPO</span><h2>Etapas da jornada</h2></div><span class="count-pill">3 de 6</span></div>
-<div class="linear-timeline">
-<button class="linear-step done"><span>✓</span><div><small>28 AGO 2026</small><strong>Encaminhamento recebido</strong><p>Registrado pela Hospital Universitário</p></div><em>Concluído</em></button>
-<button class="linear-step done"><span>✓</span><div><small>03 SET 2026</small><strong>Triagem cardiológica</strong><p>Enf. Carla Reis</p></div><em>Concluído</em></button>
-<button class="linear-step current"><span>3</span><div><small>ETAPA ATUAL</small><strong>Eletrocardiograma</strong><p>Agendado para 24 set., às 09:30</p></div><em>Agendado</em></button>
-<button class="linear-step"><span>4</span><div><small>PRÓXIMA ETAPA</small><strong>Consulta cardiológica</strong><p>Prevista para 02 out.</p></div><em>Aguardando</em></button>
-<button class="linear-step"><span>5</span><div><small>ETAPA FUTURA</small><strong>Avaliação e diagnóstico</strong><p>Sem data definida</p></div><em>Aguardando</em></button>
-<button class="linear-step"><span>6</span><div><small>ETAPA FINAL</small><strong>Plano de acompanhamento</strong><p>Sem data definida</p></div><em>Aguardando</em></button>
+<div class="journey-spine" id="professional-journey-spine">
+<svg class="journey-path journey-spine-path" aria-hidden="true"></svg>
+<ol class="journey-spine-track" aria-label="Fluxo de etapas da jornada" role="list"></ol>
 </div>
 </article>
 <aside class="manage-aside"><div class="manage-info"><span class="eyebrow teal">ETAPA SELECIONADA</span><h2>Eletrocardiograma</h2><dl><div><dt>Responsável</dt><dd>Setor de Cardiologia</dd></div><div><dt>Data</dt><dd>24 set. · 09:30</dd></div><div><dt>Estado</dt><dd><span class="status-pill scheduled">Agendado</span></dd></div></dl></div><div class="open-pending"><div><span>!</span><strong>Pendência aberta</strong></div><p>Paciente deve levar documento com foto.</p><small>Responsável: paciente</small></div><div class="situation-card"><span class="eyebrow teal">SITUAÇÃO DA JORNADA</span><h2>Em andamento</h2><p>As alterações de situação registram motivo, data, horário e profissional.</p><div class="situation-history"></div></div><div class="audit-note"><span>✓</span><p>Alterações registradas no servidor, com autoria, data e horário.</p></div></aside>
@@ -342,13 +330,18 @@
 <form id="update-form">
 <label>Etapa<select id="update-stage"></select></label>
 <label>Novo estado<select id="stage-status"><option>Aguardando</option><option>Agendado</option><option>Em andamento</option><option>Concluído</option><option>Pendente</option><option>Devolvido</option></select></label>
+<div class="stage-blocking-alert full" id="stage-blocking-alert" hidden>
+  <div role="alert"><strong>Atenção · Avanço bloqueado</strong><p></p></div>
+  <button class="ghost-button" id="open-blocking-stage" type="button" hidden>Ir para a etapa com pendência</button>
+</div>
 <label>Data do registro (automática)<input id="update-date" readonly="" required="" type="date"/></label>
 <label>Data prevista/realizada da etapa<input id="stage-date" type="date"/></label>
 <label>Responsável<input id="update-owner" required=""/></label>
 <label class="full">Observação<textarea id="update-observation" placeholder="Registre uma observação objetiva..." rows="3"></textarea></label>
 <label class="check-row full"><input id="has-pending" type="checkbox"/><span><strong>Esta atualização gera uma pendência</strong><small>Informe o motivo e quem precisa agir.</small></span></label>
 <label class="check-row full hidden" id="edit-pending-row"><input id="edit-pending" type="checkbox"/><span><strong>Atualizar pendência aberta</strong><small>A pessoa responsável recebe um aviso com os dados atualizados.</small></span></label>
-<div class="pending-fields full hidden" id="pending-fields"><label>Motivo da pendência<input id="pending-reason" value="Documento de identificação necessário"/></label><label>Responsável pela ação<select id="pending-owner"><option selected="">Paciente</option><option>Equipe hospitalar</option><option>Secretariado</option></select></label><label class="full">Ação necessária<input id="pending-action" value="Leve um documento com foto no dia do exame."/></label><label>Prazo (se houver)<input id="pending-due" type="date"/></label><label class="check-row"><input checked="" id="pending-blocking" type="checkbox"/> Esta pendência impede o avanço da etapa</label></div>
+<div class="pending-fields full hidden" id="pending-fields"><label>Motivo da pendência<input id="pending-reason" value="Documento de identificação necessário"/></label><label>Responsável pela ação<select id="pending-owner"><option selected="">Paciente</option><option>Equipe hospitalar</option><option>Profissional de Saúde</option><option>Equipe APS</option><option>Secretariado</option></select></label><label class="full">Ação necessária<input id="pending-action" value="Leve um documento com foto no dia do exame."/></label><label>Prazo (se houver)<input id="pending-due" type="date"/></label><label class="check-row"><input checked="" id="pending-blocking" type="checkbox"/> Esta pendência impede o avanço da etapa</label></div>
+<label class="check-row stage-blocking-alert full" id="pending-risk-row" hidden><input id="pending-risk-ack" type="checkbox"/><span><strong>Reconheço os riscos de avançar com a pendência ainda aberta.</strong><small>A pendência continuará aberta e a retirada do impedimento ficará registrada no histórico.</small></span></label>
 <label class="check-row full hidden" id="resolve-pending-row"><input id="resolve-pending" type="checkbox"/><span><strong>Resolver pendência aberta</strong><small>Registra a resolução antes de avançar a etapa.</small></span></label>
 <div class="modal-actions full"><button class="ghost-button modal-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Salvar atualização</button></div>
 </form>
@@ -398,6 +391,7 @@
 <label>Ação<select id="situation-action" required=""></select></label>
 <label class="full" id="situation-reason-label">Motivo da alteração<textarea id="situation-reason" maxlength="500" placeholder="Informe o motivo" rows="4"></textarea></label>
 <p class="situation-rule full"></p>
+<p class="stage-blocking-alert full" id="situation-blocking-alert" role="alert" hidden></p>
 <p class="situation-audit full">A alteração será registrada com data, horário e profissional responsável.</p>
 <div class="modal-actions full"><button class="ghost-button situation-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Confirmar alteração</button></div>
 </form>
@@ -428,12 +422,12 @@
 </dialog>
 <div aria-live="polite" class="toast" role="status"><span>✓</span><div><strong>Alteração salva</strong><small>A jornada foi atualizada com sucesso.</small></div></div>
 <!-- Carrega helpers e regras antes do script principal da tela -->
-<script src="./model.js"></script>
+<script src="./model.js?v=pendencia-impeditiva"></script>
 <script src="./formatacao.js"></script>
 <script src="./api.js"></script>
 <script src="./sincronizacao.js?v=selecao-encaminhamentos"></script>
 <script src="./gestao.js?v=oito-janelas"></script>
 <script src="./encaminhamento-selecao.js?v=sugestoes-pacientes"></script>
-<script src="./app.js?v=gestao-secretariado"></script>
+<script src="./app.js?v=jornada-etapa-atual"></script>
 </body>
 </html>
