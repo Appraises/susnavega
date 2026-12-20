@@ -132,6 +132,9 @@ function restaurarTelaPaciente() {
   const jornada = tela?.pacienteId === state.patient.id ? findJourney(tela.jornadaId) : null;
   patientJourneyId = jornada?.id;
   patientStageIds.clear();
+  const spine = document.getElementById('patient-journey-spine');
+  spine.dataset.journeyId = jornada?.id || '';
+  spine.dataset.openBranchId = jornada ? tela.grupoAbertoId || '' : '';
   if (jornada) {
     for (const id of tela.etapasAbertas || [tela.etapaId]) {
       if (jornada.stages.some((etapa) => etapa.id === id)) patientStageIds.add(id);
@@ -144,7 +147,12 @@ function restaurarTelaPaciente() {
 function registrarTelaPaciente(tela, { restaurando = false, encaminhamentoId = null } = {}) {
   const jornadaId = tela === 'patient-journey' ? patientJourneyId : null;
   const anterior = history.state?.telaPaciente;
-  const proximo = { pacienteId: state.patient.id, jornadaId, etapasAbertas: jornadaId ? [...patientStageIds] : [], encaminhamentoId: jornadaId ? encaminhamentoId : null };
+  const proximo = {
+    pacienteId: state.patient.id, jornadaId,
+    etapasAbertas: jornadaId ? [...patientStageIds] : [],
+    grupoAbertoId: jornadaId ? document.getElementById('patient-journey-spine').dataset.openBranchId || '' : '',
+    encaminhamentoId: jornadaId ? encaminhamentoId : null
+  };
   if (!restaurando && anterior?.pacienteId === proximo.pacienteId && anterior.jornadaId !== jornadaId) {
     history.pushState({ telaPaciente: proximo }, '');
   } else history.replaceState({ telaPaciente: proximo }, '');
@@ -282,21 +290,62 @@ function journeyCurve(from, to, vertical, route) {
   return `M ${origin}${lead} C ${point(curveStart + handle, start.y + wave)} ${point(end.x - handle, end.y - wave)} ${target}`;
 }
 
-function paintJourneyPaths(svg, links, vertical) {
+function journeyNodeCenter(node, bounds) {
+  const dot = node.querySelector('.node-dot').getBoundingClientRect();
+  return { x: dot.left + dot.width / 2 - bounds.left, y: dot.top + dot.height / 2 - bounds.top };
+}
+
+function journeyPathClass(from, to) {
+  const blocked = from.classList.contains('blocks-progress') || from.classList.contains('blocked-prerequisite');
+  if (blocked) return 'path-blocked';
+  return from.classList.contains('done') && to.classList.contains('done') ? 'path-done' : 'path-shadow';
+}
+
+function paintJourneyPaths(svg, links, vertical, anchors = new Map()) {
   const bounds = svg.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return;
   const buttons = new Set(links.flatMap(({ from, to }) => [from, to]));
-  const centers = new Map([...buttons].map((button) => {
-    const dot = button.querySelector('.node-dot').getBoundingClientRect();
-    return [button, { x: dot.left + dot.width / 2 - bounds.left, y: dot.top + dot.height / 2 - bounds.top }];
-  }));
+  const centers = new Map([...buttons].map((button) => [button, anchors.get(button) || journeyNodeCenter(button, bounds)]));
   svg.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
   for (const { from, to, path, skipsLevel } of links) {
     const route = skipsLevel && (path.dataset.boundary === 'exit' ? 'exit' : 'gutter');
     path.setAttribute('d', journeyCurve(centers.get(from), centers.get(to), vertical, route));
-    const blocked = from.classList.contains('blocks-progress') || from.classList.contains('blocked-prerequisite');
-    path.setAttribute('class', blocked ? 'path-blocked' : from.classList.contains('done') && to.classList.contains('done') ? 'path-done' : 'path-shadow');
+    path.setAttribute('class', journeyPathClass(from, to));
   }
+}
+
+function alignMobileJourneyBranch(panel, svg, main, connectors, vertical) {
+  const map = svg.parentElement;
+  const mainBounds = main.getBoundingClientRect();
+  const svgBounds = svg.getBoundingClientRect();
+  const panelBounds = panel.getBoundingClientRect();
+  const anchors = new Map();
+  for (const { kind, node, path, previous } of connectors) {
+    const anchor = map.querySelector(`.journey-branch-${kind}`);
+    const connector = svg.querySelector(`[data-mobile-connector="${kind}"]`);
+    connector.removeAttribute('d');
+    if (!anchor || !vertical || !node || !path) continue;
+
+    const nodeCenter = journeyNodeCenter(node, mainBounds);
+    const anchorCenter = {
+      x: nodeCenter.x + mainBounds.left - svgBounds.left,
+      y: journeyNodeCenter(anchor, svgBounds).y
+    };
+    anchors.set(anchor, anchorCenter);
+    const entering = kind === 'entry';
+    const edge = entering ? panelBounds.top : panelBounds.bottom;
+    const mainEdge = edge - mainBounds.top;
+    const branchEdge = edge - svgBounds.top;
+    const pathClass = journeyPathClass(previous || anchor, node);
+    const verticalLine = (x, fromY, toY) => `M ${x} ${fromY} V ${toY}`;
+    path.setAttribute('d', entering ? verticalLine(nodeCenter.x, nodeCenter.y, mainEdge)
+      : verticalLine(nodeCenter.x, mainEdge, nodeCenter.y));
+    connector.setAttribute('d', entering ? verticalLine(anchorCenter.x, branchEdge, anchorCenter.y)
+      : verticalLine(anchorCenter.x, anchorCenter.y, branchEdge));
+    path.setAttribute('class', pathClass);
+    connector.setAttribute('class', pathClass);
+  }
+  return anchors;
 }
 
 function drawJourneyPaths(spine) {
@@ -304,12 +353,21 @@ function drawJourneyPaths(spine) {
   const vertical = getComputedStyle(spine).getPropertyValue('--journey-vertical').trim() === '1';
   const main = spine.querySelector('.journey-spine-path');
   const stops = [...spine.querySelectorAll('.spine-node')];
-  const segments = [...main.querySelectorAll('path')];
+  const entryPath = main.querySelector('[data-mobile-branch-entry]');
+  entryPath?.removeAttribute('d');
+  const segments = [...main.querySelectorAll('path:not([data-mobile-branch-entry])')];
   paintJourneyPaths(main, segments.map((path, index) => ({ path, from: stops[index], to: stops[index + 1] })), vertical);
 
-  const map = spine.querySelector('.journey-branch-body:not([hidden]) .journey-branch-map');
-  if (!map) return;
+  const panel = spine.querySelector('.journey-branch-body:not([hidden])');
+  if (!panel) return;
+  const map = panel.querySelector('.journey-branch-map');
   const svg = map.querySelector('.journey-branch-path');
+  const group = panel.closest('.journey-spine-item').querySelector('.spine-node');
+  const index = stops.indexOf(group);
+  const anchors = alignMobileJourneyBranch(panel, svg, main, [
+    { kind: 'entry', node: group, path: entryPath },
+    { kind: 'exit', node: stops[index + 1], path: segments[index], previous: group },
+  ], vertical);
   const stages = new Map([...map.querySelectorAll('[data-stage-id]')].map((button) => [button.dataset.stageId, button]));
   const links = [...svg.querySelectorAll('[data-from][data-to]')].map((path) => ({
     path, from: stages.get(path.dataset.from), to: stages.get(path.dataset.to), skipsLevel: path.hasAttribute('data-skips-level')
@@ -320,7 +378,7 @@ function drawJourneyPaths(spine) {
     const [from, to] = path.dataset.boundary === 'entry' ? [anchor, stage] : [stage, anchor];
     links.push({ path, from, to, skipsLevel: path.hasAttribute('data-skips-level') });
   }
-  paintJourneyPaths(svg, links, vertical);
+  paintJourneyPaths(svg, links, vertical, anchors);
 }
 
 function setOpenJourneyBranch(spine, id) {
@@ -338,12 +396,12 @@ function scheduleJourneyLayout(spine) {
   queuedJourneyLayouts.add(spine);
   requestAnimationFrame(() => {
     queuedJourneyLayouts.delete(spine);
-    drawJourneyPaths(spine);
     positionPatientDetails(spine);
+    drawJourneyPaths(spine);
   });
 }
 
-function journeyBranchMap(journey, flow, position, stageButton) {
+function journeyBranchMap(journey, flow, position, stageButton, detailSlot) {
   const group = flow[position - 1];
   const { nodes, edges, levelCount, laneCount } = Model.journeyBranchLayout(group);
   const levels = Array.from({ length: levelCount }, () => []);
@@ -360,16 +418,17 @@ function journeyBranchMap(journey, flow, position, stageButton) {
       <svg class="journey-path journey-branch-path" aria-hidden="true">${edges.map(({ from, to }) =>
         `<path data-from="${escaparHtml(from)}" data-to="${escaparHtml(to)}"${stageLevels.get(to) - stageLevels.get(from) > 1 ? ' data-skips-level' : ''}></path>`
       ).join('')}${entries.map((stage) => boundary('entry', stage, stageLevels.get(stage.id) > 0)).join('')}
-      ${exits.map((stage) => boundary('exit', stage, stageLevels.get(stage.id) < levelCount - 1)).join('')}</svg>
+      ${exits.map((stage) => boundary('exit', stage, stageLevels.get(stage.id) < levelCount - 1)).join('')}
+      <path data-mobile-connector="entry"></path><path data-mobile-connector="exit"></path></svg>
       ${entries.length ? anchor('entry', previous) : ''}
       ${exits.length ? anchor('exit', next) : ''}
       ${levels.map((level, index) => `<ol class="journey-branch-level" aria-label="Nível ${index + 1}" role="list">
         ${level.sort((a, b) => a.lane - b.lane).map(({ stage, lane }, item) => {
           const lastOnly = level.length % 2 === 1 && item === level.length - 1;
           const column = laneCount === 1 ? 2 : laneCount === 2 ? lane * 2 + 1 : lastOnly ? 2 : item % 2 * 2 + 1;
-          const row = laneCount <= 2 ? 1 : Math.floor(item / 2) * 2 + 1;
-          return `<li class="journey-branch-node" role="listitem" style="--branch-level:${index + 1};--branch-track:${lane * 2 + 1};--branch-mobile-column:${column};--branch-mobile-row:${row}">
-            ${stageButton(stage, `${position}.${group.stages.indexOf(stage) + 1}`, true)}
+          const row = Math.floor(item / 2) * 3 + 1;
+          return `<li class="journey-branch-node" role="listitem" style="--branch-level:${index + 1};--branch-track:${lane * 2 + 1};--branch-mobile-column:${column};--branch-mobile-row:${row};--branch-mobile-detail-row:${row + item % 2 + 1}">
+            ${stageButton(stage, `${position}.${group.stages.indexOf(stage) + 1}`, true)}${detailSlot}
           </li>`;
         }).join('')}
       </ol>`).join('')}
@@ -381,9 +440,13 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
   const flow = Model.journeyFlow(journey);
   const sameJourney = spine.dataset.journeyId === journey.id;
   const stageChanged = !sameJourney || spine.dataset.selectedStageId !== (selectedId || '');
+  const activeStageId = patient ? [...patientStageIds].at(-1) : selectedId;
   const selectedGroup = (patient || stageChanged) && flow.find((node) => node.type === 'group'
-    && node.stages.some((stage) => patient ? patientStageIds.has(stage.id) : stage.id === selectedId));
-  const openId = selectedGroup?.id || (sameJourney ? spine.dataset.openBranchId : '') || '';
+    && node.stages.some((stage) => stage.id === activeStageId));
+  const rememberedGroup = sameJourney && flow.some((node) => node.type === 'group' && node.id === spine.dataset.openBranchId)
+    ? spine.dataset.openBranchId : '';
+  const openId = selectedGroup?.id || (patient && activeStageId ? '' : rememberedGroup);
+  const detailSlot = patient ? '<div class="journey-mobile-detail-slot"></div>' : '';
   const focused = spine.contains(document.activeElement) && document.activeElement.matches('.timeline-node')
     ? document.activeElement : null;
   const planned = journey.situacao === 'Planejada';
@@ -422,7 +485,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
     const callout = pending ? pending.owner === 'Paciente' ? 'AÇÃO NECESSÁRIA' : 'PENDÊNCIA DA EQUIPE' : 'VOCÊ ESTÁ AQUI';
 
     const blockingClass = blockedHere ? 'blocks-progress' : blockedBefore ? 'blocked-prerequisite' : '';
-    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? 'done' : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}" ${control} ${current ? 'aria-current="step"' : ''}>
+    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? 'done' : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}"${patient ? ` data-stage-position="${position}"` : ''} ${control} ${current ? 'aria-current="step"' : ''}>
       ${current ? `<span class="current-callout" aria-hidden="true">${callout}</span><span class="pulse" aria-hidden="true"></span>` : ''}
       <span class="node-dot" aria-hidden="true">${blockedHere ? '!' : done ? '✓' : position}</span>
       <span class="node-copy"><span class="node-caption"><small>${escaparHtml(label)}</small><i class="node-chevron" aria-hidden="true"></i></span>
@@ -432,12 +495,12 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
     </button>`;
   };
 
-  spine.querySelector('.journey-spine-path').innerHTML = '<path></path>'.repeat(Math.max(0, flow.length - 1));
+  spine.querySelector('.journey-spine-path').innerHTML = '<path></path>'.repeat(Math.max(0, flow.length - 1)) + '<path data-mobile-branch-entry></path>';
   spine.querySelector('.journey-spine-track').innerHTML = flow.map((node, index) => {
     const position = index + 1;
     let content;
     if (node.type === 'stage') {
-      content = stageButton(node.stage, position);
+      content = stageButton(node.stage, position) + detailSlot;
     } else {
       const complete = node.stages.filter((stage) => stage.status === 'Concluído').length;
       const panelId = `${spine.id}-branch-${position}`;
@@ -454,7 +517,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
       </button>
       <div class="journey-branch-body journey-inline-sheet" id="${panelId}" hidden>
         <h3 class="journey-branch-title">Etapas do grupo ${position}</h3>
-        ${journeyBranchMap(journey, flow, position, stageButton)}
+        ${journeyBranchMap(journey, flow, position, stageButton, detailSlot)}
       </div>`;
     }
     return `<li class="journey-spine-item" role="listitem" style="--spine-column:${position};--spine-row:${index * 2 + 1}">${content}</li>`;
@@ -499,8 +562,15 @@ function renderPatientJourney() {
 
   screen.querySelector('#patient-journey-empty').hidden = Boolean(info.total);
   const spine = screen.querySelector('.journey-spine');
+  const activeElement = document.activeElement;
+  const focusedCard = spine.contains(activeElement) && activeElement.closest('.journey-stage-detail');
   renderJourneySpine(spine, journey, null, true);
   renderPatientDetails(spine, journey, { refresh: true });
+  if (focusedCard) {
+    const target = activeElement.matches('[data-close-stage-detail]') ? '[data-close-stage-detail]' : '.detail-title';
+    const replacement = document.getElementById(focusedCard.id);
+    (replacement?.querySelector(target) || replacement?.querySelector('.detail-title'))?.focus({ preventScroll: true });
+  }
   renderDisponibilidade('#patient-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#patient-referrals', journey.id);
 }
@@ -512,21 +582,21 @@ function patientDetailId(id) {
 // Mantém um cartão para cada etapa aberta pelo paciente.
 function renderPatientDetails(spine, journey, { refresh = false } = {}) {
   const layer = spine.querySelector('.journey-detail-layer');
-  const visibleStages = new Set();
+  const visibleStages = new Map();
   for (const button of spine.querySelectorAll('.timeline-node[data-stage-id]')) {
     const id = button.dataset.stageId;
     const open = patientStageIds.has(id) && !button.closest('[hidden]');
     button.classList.toggle('selected', open);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
-      visibleStages.add(id);
+      visibleStages.set(id, button);
       button.setAttribute('aria-controls', patientDetailId(id));
     } else button.removeAttribute('aria-controls');
   }
   for (const id of patientStageIds) {
     if (!visibleStages.has(id)) patientStageIds.delete(id);
   }
-  for (const card of layer.querySelectorAll('.journey-stage-detail')) {
+  for (const card of spine.querySelectorAll('.journey-stage-detail')) {
     if (!visibleStages.has(card.dataset.detailStageId)) card.remove();
   }
   for (const id of patientStageIds) {
@@ -536,6 +606,7 @@ function renderPatientDetails(spine, journey, { refresh = false } = {}) {
       panel = document.querySelector('#patient-stage-detail-template').content.firstElementChild.cloneNode(true);
       panel.id = patientDetailId(id);
       panel.dataset.detailStageId = id;
+      panel.querySelector('.detail-step').textContent = `Etapa ${visibleStages.get(id).dataset.stagePosition}`;
       const title = `${panel.id}-title`;
       panel.querySelector('.detail-title').id = title;
       panel.setAttribute('aria-labelledby', title);
@@ -544,6 +615,7 @@ function renderPatientDetails(spine, journey, { refresh = false } = {}) {
     } else if (refresh) fillPatientDetail(panel, journey, stage);
   }
   positionPatientDetails(spine);
+  scheduleJourneyLayout(spine);
 }
 
 function fillPatientDetail(panel, journey, stage) {
@@ -599,24 +671,60 @@ function coversCenter(rect, target) {
   return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
+function pointPatientDetail(card, rect, anchorX, anchorY) {
+  const horizontalGap = Math.max(rect.left - anchorX, anchorX - rect.right);
+  const verticalGap = Math.max(rect.top - anchorY, anchorY - rect.bottom);
+  const sideEdge = horizontalGap > verticalGap;
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const edgeLength = sideEdge ? height : width;
+  const alongEdge = sideEdge ? anchorY - rect.top : anchorX - rect.left;
+  const clearance = Math.min(18, edgeLength / 2);
+  const offset = Math.max(clearance, Math.min(alongEdge, edgeLength - clearance));
+
+  card.dataset.detailSide = sideEdge
+    ? (anchorX < rect.left + width / 2 ? 'left' : 'right')
+    : (anchorY < rect.top + height / 2 ? 'top' : 'bottom');
+  card.style.setProperty('--detail-anchor', `${offset}px`);
+}
+
 function positionPatientDetails(spine) {
   const layer = spine.querySelector('.journey-detail-layer');
   if (!layer || !spine.clientWidth) return;
-  const elements = [...layer.querySelectorAll('.journey-stage-detail')];
+  const elements = [...spine.querySelectorAll('.journey-stage-detail')];
   if (!elements.length) return;
+  const compact = getComputedStyle(spine).getPropertyValue('--journey-vertical').trim() === '1';
+  const buttons = [...spine.querySelectorAll('.timeline-node')].filter((button) => !button.closest('[hidden]'));
+  const stages = new Map(buttons.filter((button) => button.dataset.stageId).map((button) => [button.dataset.stageId, button]));
+  for (const card of elements) {
+    const button = stages.get(card.dataset.detailStageId);
+    if (!button) continue;
+    const target = compact ? button.nextElementSibling : layer;
+    if (card.parentElement !== target) target.append(card);
+    if (compact) {
+      card.style.removeProperty('transform');
+      delete card.dataset.detailSide;
+    }
+  }
+  if (compact) {
+    const anchors = elements.flatMap((card) => {
+      const dot = stages.get(card.dataset.detailStageId)?.querySelector('.node-dot').getBoundingClientRect();
+      return dot ? [[card, dot.left + dot.width / 2 - card.getBoundingClientRect().left]] : [];
+    });
+    for (const [card, offset] of anchors) card.style.setProperty('--detail-anchor', `${offset}px`);
+    return;
+  }
   const bounds = layer.getBoundingClientRect();
   const top = Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
   const viewport = { left: 0, right: document.documentElement.clientWidth, top, bottom: window.innerHeight };
-  const nodes = [...spine.querySelectorAll('.timeline-node')].filter((button) => !button.closest('[hidden]')).map((button) => ({
+  const nodes = buttons.map((button) => ({
     id: button.dataset.stageId, dot: button.querySelector('.node-dot').getBoundingClientRect(),
     box: button.getBoundingClientRect(), main: button.classList.contains('spine-node')
   }));
   const mainNodes = nodes.filter((node) => node.main);
-  const compact = getComputedStyle(spine).getPropertyValue('--journey-vertical').trim() === '1';
-  const leftLimit = compact ? 8 : bounds.left;
-  const rightLimit = compact ? viewport.right - 8 : bounds.right;
+  const leftLimit = bounds.left;
+  const rightLimit = bounds.right;
   const cards = elements.map((card) => ({ card, width: card.offsetWidth, height: card.offsetHeight }));
-  if (compact) cards.reverse();
   const occupied = [];
   const positions = [];
   for (const { card, width, height } of cards) {
@@ -656,7 +764,7 @@ function positionPatientDetails(spine) {
         Math.max(rect.left - middle, middle - rect.right, 0),
         Math.max(rect.top - centerY, centerY - rect.bottom, 0)
       );
-      const nearby = gapFromNode <= (compact ? 112 : 200);
+      const nearby = gapFromNode <= 200;
       const coversAnchor = overlapArea(rect, dot) > 0;
       const coversMainControl = mainNodes.some((node) => node !== anchor
         && (coversCenter(rect, node.dot) || coversCenter(rect, node.box)));
@@ -672,10 +780,11 @@ function positionPatientDetails(spine) {
       }
     }
     occupied.push(best.rect);
-    positions.push({ card, rect: best.rect });
+    positions.push({ card, rect: best.rect, anchorX: middle, anchorY: centerY });
   }
-  for (const { card, rect } of positions) {
+  for (const { card, rect, anchorX, anchorY } of positions) {
     card.style.transform = `translate(${rect.left - bounds.left}px, ${rect.top - bounds.top}px)`;
+    pointPatientDetail(card, rect, anchorX, anchorY);
   }
 }
 
@@ -1207,6 +1316,7 @@ document.addEventListener('click', async (event) => {
       if (destination.dataset.screen === 'patient-journey') {
         patientJourneyId = destination.dataset.journeyId;
         patientStageIds.clear();
+        document.getElementById('patient-journey-spine').dataset.openBranchId = '';
         if (destination.dataset.stageId) patientStageIds.add(destination.dataset.stageId);
       }
       if (destination.dataset.screen === 'professional-manage') { professionalJourneyId = destination.dataset.journeyId; professionalStageId = null; }
@@ -1218,8 +1328,10 @@ document.addEventListener('click', async (event) => {
   if (branchToggle) {
     const spine = branchToggle.closest('.journey-spine');
     const open = branchToggle.getAttribute('aria-expanded') === 'true';
+    const patient = spine.id === 'patient-journey-spine';
+    if (patient) patientStageIds.clear();
     setOpenJourneyBranch(spine, open ? '' : branchToggle.dataset.branchId);
-    if (spine.id === 'patient-journey-spine' && patientStageIds.size) {
+    if (patient) {
       renderPatientDetails(spine, findJourney(patientJourneyId));
       registrarTelaPaciente('patient-journey');
     }
@@ -1235,6 +1347,7 @@ document.addEventListener('click', async (event) => {
       return;
     }
     if (patientNode.classList.contains('spine-node') && spine.dataset.openBranchId) {
+      patientStageIds.clear();
       setOpenJourneyBranch(spine, '');
     }
     patientStageIds.add(id);
