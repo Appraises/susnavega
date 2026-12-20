@@ -411,6 +411,18 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 .journey-stage-detail .detail-heading { display: grid; gap: 4px; min-width: 0; }
 .journey-stage-detail .detail-heading .status-pill { justify-self: start; }
 .journey-stage-detail .detail-title { margin: 0; font-size: .92rem; }
+.journey-stage-detail .detail-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 1px 8px; }
+.journey-stage-detail .detail-template-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  gap: 3px;
+  color: var(--teal-600);
+  font-size: .7rem;
+  font-weight: 750;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
 .journey-stage-detail [data-close-stage-detail] {
   flex: none;
   display: grid;

@@ -552,6 +552,25 @@ function fillPatientDetail(panel, journey, stage) {
   const blocked = blockers.length > 0 && (ownBlockers.length > 0 || stage.status !== 'Concluído');
   panel.querySelector('.detail-top .status-pill').outerHTML = statusPill(blocked ? 'Bloqueada' : stage.status);
   panel.querySelector('.detail-title').textContent = stage.title;
+  const existingLink = panel.querySelector('.detail-template-link');
+  if (existingLink) existingLink.hidden = stage.title !== 'Exame A';
+  else if (stage.title === 'Exame A') {
+    const templateLink = document.createElement('a');
+    templateLink.className = 'detail-template-link';
+    templateLink.href = './assets/modelo-exames-consultas.pdf';
+    templateLink.target = '_blank';
+    templateLink.rel = 'noopener noreferrer';
+    templateLink.textContent = 'PDF modelo';
+    const arrow = document.createElement('span');
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    templateLink.append(arrow);
+    const title = panel.querySelector('.detail-title');
+    const row = document.createElement('div');
+    row.className = 'detail-title-row';
+    title.replaceWith(row);
+    row.append(title, templateLink);
+  }
   panel.querySelector('[data-close-stage-detail]').setAttribute('aria-label', `Fechar detalhes de ${stage.title}`);
   panel.querySelector('.detail-summary').textContent = stage.summary || 'Etapa registrada pela equipe responsável.';
   const requirements = panel.querySelector('.stage-requirements');
