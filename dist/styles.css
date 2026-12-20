@@ -324,7 +324,25 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
   border-radius: 18px;
   background: var(--journey-surface);
 }
-.journey-branch-title { margin: 0 6px 2px; color: var(--navy-900); font-size: .88rem; }
+.journey-branch-title { margin: 0 46px 2px 6px; color: var(--navy-900); font-size: .88rem; }
+.journey-branch-close {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--navy-900);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.journey-branch-close:hover { background: #e9f2f3; }
 .journey-branch-viewport { overflow-x: auto; }
 .journey-branch-map {
   position: relative;
@@ -358,7 +376,7 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
   .journey-spine-item:nth-child(even) > .spine-node { grid-column: 2; margin-top: 0; }
   .timeline-node { scroll-margin-top: 76px; }
   #patient-journey-spine .timeline-node { transition: opacity .16s ease; }
-  #patient-journey-spine:has(.timeline-node.selected) .timeline-node:not(.selected):not(:focus-visible) { opacity: .92; }
+  #patient-journey-spine:has(.timeline-node.selected) .timeline-node:not(.selected):not(:focus-visible) { opacity: .7; }
   .spine-node { --dot-size: 64px; min-height: 114px; }
   .spine-node .node-dot { border-width: 5px; }
   .spine-node.available .node-dot, .spine-node.current .node-dot { width: 76px; height: 76px; box-shadow: 0 0 0 5px #93e3da, 0 10px 20px rgba(11,54,84,.17); }

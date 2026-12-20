@@ -522,6 +522,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
       </button>
       <div class="journey-branch-body journey-inline-sheet" id="${panelId}" hidden>
         <h3 class="journey-branch-title">Etapas do grupo ${position}</h3>
+        <button type="button" class="journey-branch-close" data-close-journey-branch aria-label="Fechar grupo de etapas ${position}">×</button>
         ${journeyBranchMap(journey, flow, position, stageButton, detailSlot)}
       </div>`;
     }
@@ -1372,18 +1373,21 @@ document.addEventListener('click', async (event) => {
     showScreen(destination.dataset.screen);
     return;
   }
-  const branchToggle = event.target.closest('.journey-branch-toggle');
+  const branchClose = event.target.closest('[data-close-journey-branch]');
+  const branchToggle = branchClose ? branchClose.closest('.journey-branch-body').previousElementSibling
+    : event.target.closest('.journey-branch-toggle');
   if (branchToggle) {
     const spine = branchToggle.closest('.journey-spine');
-    const open = branchToggle.getAttribute('aria-expanded') === 'true';
+    const willOpen = !branchClose && branchToggle.getAttribute('aria-expanded') !== 'true';
     const patient = spine.id === 'patient-journey-spine';
     if (patient) patientStageIds.clear();
-    setOpenJourneyBranch(spine, open ? '' : branchToggle.dataset.branchId);
+    setOpenJourneyBranch(spine, willOpen ? branchToggle.dataset.branchId : '');
     if (patient) {
       renderPatientDetails(spine, findJourney(patientJourneyId));
       registrarTelaPaciente('patient-journey');
     }
-    if (!open) mostrarAbertura(branchToggle, branchToggle.nextElementSibling);
+    if (branchClose) branchToggle.focus({ preventScroll: true });
+    else if (willOpen) mostrarAbertura(branchToggle, branchToggle.nextElementSibling);
     return;
   }
   const patientNode = event.target.closest('#patient-journey .timeline-node[data-stage-id]');
