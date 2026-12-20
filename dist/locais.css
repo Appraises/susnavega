@@ -1,0 +1,78 @@
+.locations-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.locations-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px 20px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--navy-950);
+}
+.locations-list li strong { overflow-wrap: anywhere; }
+.locations-link {
+  color: var(--teal-600);
+  font-size: .85rem;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.locations-status {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: .88rem;
+}
+.locations-status:empty, .locations-list:empty { display: none; }
+.locations-status.is-error, .location-error {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--warning-soft);
+  color: #8e3919;
+}
+.locations-dialog {
+  width: min(490px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--navy-950);
+  box-shadow: var(--shadow);
+}
+.locations-dialog::backdrop { background: #061f3280; }
+.locations-dialog form { display: grid; gap: 14px; }
+.locations-dialog h2 { margin: 0 0 4px; font-size: 1.3rem; }
+.locations-dialog label {
+  display: grid;
+  gap: 6px;
+  font-size: .85rem;
+  font-weight: 700;
+}
+.locations-dialog input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.location-error { margin: 0; font-size: .82rem; }
+.locations-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+@media (max-width: 620px) {
+  .locations-heading .primary-button { width: 100%; }
+  .locations-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px; }
+  .locations-list li strong { grid-area: 1 / 1; }
+  .locations-link { grid-area: 2 / 1; justify-self: start; padding: 6px 0; }
+  .locations-list .ghost-button { grid-area: 1 / 2 / 3 / 3; }
+  .locations-dialog-actions > button { flex: 1; }
+}

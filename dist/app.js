@@ -30,7 +30,7 @@ let focusBeforeModal;
 let showCompleted = false;
 const PATIENT_SCREENS = new Set(['patient-home', 'patient-journey']);
 const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage', 'professional-import']);
-const MANAGER_SCREENS = new Set(['manager-dashboard']);
+const MANAGER_SCREENS = new Set(['manager-dashboard', 'manager-locations']);
 const SECRETARIAT_SCREENS = new Set(['secretariat-referrals']);
 let session = null;
 let state = estadoVazio();
@@ -40,6 +40,8 @@ let referralEditId = null;
 let patientJourneyId = state.journeys[0]?.id;
 let professionalJourneyId = patientJourneyId;
 const patientStageIds = new Set();
+const patientDetailViewport = matchMedia('(max-width: 760px)');
+const stageUpdateDate = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const queuedJourneyLayouts = new WeakSet();
 let professionalStageId = null;
 
@@ -95,6 +97,7 @@ function closeMenu() {
 function showLogin() {
   closeNotifications();
   document.querySelector('#help-dialog').close();
+  document.querySelector('#manager-location-dialog').close();
   confirmarRemocaoEtapa.close('cancelar');
   document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
@@ -181,6 +184,8 @@ function showScreen(id, opcoes = {}) {
   if (id === 'professional-search') renderSearch();
   screens.forEach((screen) => screen.classList.toggle('active', screen.id === id));
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.screen === id));
+  if (id === 'manager-locations') carregarLocaisGestao();
+  if (id === 'professional-create') preencherLocaisDaJornada();
   closeMenu();
   if (session.role === 'patient') registrarTelaPaciente(id, opcoes);
   if (id === 'patient-journey' && rolarParaDetalhePaciente(opcoes.encaminhamentoId)) return;
@@ -567,7 +572,8 @@ function renderPatientJourney() {
   renderJourneySpine(spine, journey, null, true);
   renderPatientDetails(spine, journey, { refresh: true });
   if (focusedCard) {
-    const target = activeElement.matches('[data-close-stage-detail]') ? '[data-close-stage-detail]' : '.detail-title';
+    const target = activeElement.matches('[data-close-stage-detail]') ? '[data-close-stage-detail]'
+      : activeElement.matches('.detail-location-link') ? '.detail-location-link' : '.detail-title';
     const replacement = document.getElementById(focusedCard.id);
     (replacement?.querySelector(target) || replacement?.querySelector('.detail-title'))?.focus({ preventScroll: true });
   }
@@ -583,9 +589,10 @@ function patientDetailId(id) {
 function renderPatientDetails(spine, journey, { refresh = false } = {}) {
   const layer = spine.querySelector('.journey-detail-layer');
   const visibleStages = new Map();
+  const singleStageId = patientDetailViewport.matches ? [...patientStageIds].at(-1) : null;
   for (const button of spine.querySelectorAll('.timeline-node[data-stage-id]')) {
     const id = button.dataset.stageId;
-    const open = patientStageIds.has(id) && !button.closest('[hidden]');
+    const open = patientStageIds.has(id) && (!singleStageId || id === singleStageId) && !button.closest('[hidden]');
     button.classList.toggle('selected', open);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
@@ -618,14 +625,42 @@ function renderPatientDetails(spine, journey, { refresh = false } = {}) {
   scheduleJourneyLayout(spine);
 }
 
+patientDetailViewport.addEventListener('change', () => {
+  const spine = document.querySelector('#patient-journey.active #patient-journey-spine');
+  const journey = findJourney(patientJourneyId);
+  if (!spine || !journey || !patientStageIds.size) return;
+  const count = patientStageIds.size;
+  renderPatientDetails(spine, journey);
+  if (patientStageIds.size !== count) {
+    registrarTelaPaciente('patient-journey', { encaminhamentoId: history.state?.telaPaciente?.encaminhamentoId });
+  }
+});
+
 function fillPatientDetail(panel, journey, stage) {
   const ownBlockers = Model.blockingPendings(stage);
   const blockers = Model.stageBlockers(journey, stage);
   const blocked = blockers.length > 0 && (ownBlockers.length > 0 || stage.status !== 'Concluído');
   panel.querySelector('.detail-top .status-pill').outerHTML = statusPill(blocked ? 'Bloqueada' : stage.status);
+  const latestUpdate = stage.updatedAt || state.events.find((event) =>
+    event.journeyId === journey.id && event.stageId === stage.id && event.after?.id === stage.id)?.at;
+  const updatedAt = new Date(latestUpdate || '');
+  const updateLabel = panel.querySelector('.detail-last-update');
+  updateLabel.hidden = !Number.isFinite(updatedAt.getTime());
+  if (!updateLabel.hidden) {
+    const time = updateLabel.querySelector('time');
+    time.dateTime = updatedAt.toISOString();
+    time.textContent = stageUpdateDate.format(updatedAt);
+  }
   panel.querySelector('.detail-title').textContent = stage.title;
   panel.querySelector('[data-close-stage-detail]').setAttribute('aria-label', `Fechar detalhes de ${stage.title}`);
-  panel.querySelector('.detail-summary').textContent = stage.summary || 'Etapa registrada pela equipe responsável.';
+  const summary = panel.querySelector('.detail-summary');
+  const genericNote = /^(?:Etapa registrada pela equipe responsável|Sem pendência aberta(?: nesta etapa)?|Etapa concluída sem pendências|Nenhuma ação necessária)\.?$/i;
+  const notes = [stage.summary, stage.observation, stage.note].flatMap((value) => {
+    const note = typeof value === 'string' ? value.trim() : '';
+    return note && !genericNote.test(note) ? [note] : [];
+  });
+  summary.textContent = [...new Set(notes)].join(' ');
+  summary.hidden = !summary.textContent;
   const requirements = panel.querySelector('.stage-requirements');
   const prerequisites = stagePrerequisites(journey, stage);
   requirements.hidden = !prerequisites.length;
@@ -633,31 +668,43 @@ function fillPatientDetail(panel, journey, stage) {
     const status = Model.stageBlockers(journey, item).length ? 'Bloqueada por pendência' : item.status === 'Concluído' ? 'Concluída' : 'A concluir';
     return `<li>${escaparHtml(item.title)} <span>· ${status}</span></li>`;
   }).join('');
-  const details = panel.querySelectorAll('.detail-list strong');
-  details[0].textContent = dataPorExtenso(stage.date);
-  details[1].textContent = stage.location || journey.unit;
-  details[2].textContent = stage.owner;
+  panel.querySelector('.detail-date').textContent = stage.date ? dataPorExtenso(stage.date) : 'Sem data marcada';
+  panel.querySelector('.detail-owner').textContent = stage.owner || 'Não informado';
+  const location = panel.querySelector('.detail-location');
+  const locationName = stage.location || journey.unit || 'Local não informado';
+  const locationUrl = linkPublicoLocal(stage.locationLink || (locationName === journey.unit ? journey.unitLink : ''));
+  location.textContent = locationName;
+  if (locationUrl) {
+    const link = document.createElement('a');
+    link.className = 'detail-location-link';
+    link.href = locationUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = locationName;
+    const arrow = document.createElement('span');
+    arrow.className = 'detail-location-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    link.append(arrow);
+    location.replaceChildren(link);
+  }
   const pendencias = (stage.pending || []).filter((item) => item.status === 'Aberta');
   const relevantes = ownBlockers.length ? ownBlockers : pendencias;
   const pending = relevantes.find((item) => item.owner === 'Paciente') || relevantes[0];
   const box = panel.querySelector('.pending-box');
-  box.classList.toggle('neutral', !pending && !blocked);
-  if (pending || blocked) panel.querySelector('.detail-summary').before(box);
-  else panel.querySelector('.detail-list').after(box);
+  box.hidden = !pending && !blocked;
   const acaoDoPaciente = pending?.owner === 'Paciente';
   const tituloAcao = ownBlockers.length ? 'Pendência impeditiva' : acaoDoPaciente ? 'Sua próxima ação' : 'Aguarde a equipe';
   const orientacao = acaoDoPaciente ? pending.action : 'A equipe responsável vai cuidar desta pendência.';
   box.innerHTML = pending
-    ? `<div class="pending-title"><span>!</span><strong>${tituloAcao}</strong></div><p>${escaparHtml(orientacao)}</p><dl><div><dt>Motivo</dt><dd>${escaparHtml(pending.reason)}</dd></div>${acaoDoPaciente ? '' : `<div><dt>Ação da equipe</dt><dd>${escaparHtml(pending.action)}</dd></div>`}<div><dt>Responsável</dt><dd>${escaparHtml(pending.owner)}</dd></div>${pending.dueDate ? `<div><dt>Prazo</dt><dd>${escaparHtml(dataPorExtenso(pending.dueDate))}</dd></div>` : ''}</dl>`
-    : `<p>${escaparHtml(stage.observation || stage.note || (blocked ? '' : 'Sem pendência aberta nesta etapa.'))}</p>`;
-  if (!pending && blocked && !stage.observation && !stage.note) box.replaceChildren();
+    ? `<div class="pending-title"><span>!</span><strong>${tituloAcao}</strong></div><p>${escaparHtml(orientacao)}</p><dl><div class="pending-context"><dt>Motivo</dt><dd>${escaparHtml(pending.reason)}</dd></div>${acaoDoPaciente ? '' : `<div class="pending-context"><dt>Ação da equipe</dt><dd>${escaparHtml(pending.action)}</dd></div>`}<div><dt>Responsável</dt><dd>${escaparHtml(pending.owner)}</dd></div>${pending.dueDate ? `<div><dt>Prazo</dt><dd>${escaparHtml(dataPorExtenso(pending.dueDate))}</dd></div>` : ''}</dl>`
+    : '';
   if (ownBlockers.length) {
     box.insertAdjacentHTML('beforeend', '<p>Esta pendência bloqueia esta etapa e as que dependem dela.</p>');
   } else if (blocked) {
     const names = blockers.map((item) => item.title).join(', ');
     box.insertAdjacentHTML('afterbegin', `<div class="pending-title"><span>!</span><strong>Etapa bloqueada</strong></div><p>Aguarda a pendência em ${escaparHtml(names)}.</p>`);
   }
-  panel.querySelector('footer').textContent = `Última atualização: ${dataDoEvento(journey.updatedAt)} · Dados simulados`;
 }
 
 function overlapArea(a, b) {
@@ -998,6 +1045,7 @@ function renderCreateSummary() {
 function renderAll() {
   if (session?.role === 'manager') {
     renderizarGestor();
+    if (document.getElementById('manager-locations').classList.contains('active')) carregarLocaisGestao();
     return;
   }
   renderNotifications();
@@ -1562,7 +1610,7 @@ createForm.addEventListener('submit', async (evento) => {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
       tipo: document.querySelector('#journey-type').value, objetivo: document.querySelector('#journey-objective').value,
       inicio: document.querySelector('#journey-start').value, unidade: document.querySelector('#journey-unit').value,
-      etapas
+      localId: document.querySelector('#journey-unit').selectedOptions[0]?.dataset.localId, etapas
     });
     professionalJourneyId = criada.id; professionalStageId = null;
     showScreen('professional-manage');
