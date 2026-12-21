@@ -230,7 +230,7 @@ function renderPatientHome() {
     const etapa = target.stages.find((item) => item.id === next.stageId);
     attention.classList.toggle('is-calm', !hasPending);
     attention.querySelector('.attention-icon').textContent = hasPending ? '!' : '→';
-    attention.querySelector('.eyebrow').textContent = patientAction ? 'PRECISA DA SUA ATENÇÃO' : hasPending ? 'PENDÊNCIA COM A EQUIPE' : ['paused', 'awaiting-completion'].includes(next.kind) ? 'SITUAÇÃO DA JORNADA' : 'PRÓXIMO PASSO';
+    attention.querySelector('.eyebrow').textContent = patientAction ? 'PRECISA DA SUA ATENÇÃO' : hasPending ? 'PENDÊNCIA COM A EQUIPE' : ['planned', 'paused', 'awaiting-completion'].includes(next.kind) ? 'SITUAÇÃO DA JORNADA' : 'PRÓXIMO PASSO';
     attention.querySelector('strong').textContent = hasPending ? patientAction ? next.title : `${next.owner}: ${next.title}` : next.kind === 'stage' ? `Próximo: ${next.title}` : next.title;
     attention.querySelector('.attention-meta').textContent = hasPending
       ? `Motivo: ${next.reason} · Responsável: ${next.owner}${next.dueDate ? ` · Prazo: ${dataPorExtenso(next.dueDate)}` : ''}`
@@ -259,9 +259,7 @@ function renderPatientHome() {
 }
 
 function stagePrerequisites(journey, stage) {
-  const previous = journey.stages[journey.stages.indexOf(stage) - 1];
-  const ids = Array.isArray(stage.dependsOn) ? stage.dependsOn : previous ? [previous.id] : [];
-  return [...new Set(ids)].map((id) => journey.stages.find((item) => item.id === id)).filter(Boolean);
+  return Model.stagePrerequisiteIds(journey.stages, stage).map((id) => journey.stages.find((item) => item.id === id)).filter(Boolean);
 }
 
 function journeyWave(point, from, to, y, lift) {
@@ -455,7 +453,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
   const focused = spine.contains(document.activeElement) && document.activeElement.matches('.timeline-node')
     ? document.activeElement : null;
   const planned = journey.situacao === 'Planejada';
-  const currentStageId = patient ? (journey.nextStep || Model.nextStep(journey)).stageId : null;
+  const currentStageId = patient && !planned ? (journey.nextStep || Model.nextStep(journey)).stageId : null;
   spine.dataset.journeyId = journey.id;
   spine.dataset.selectedStageId = selectedId || '';
   spine.style.setProperty('--spine-count', flow.length || 1);
@@ -548,10 +546,11 @@ function renderPatientJourney() {
   const screen = document.querySelector('#patient-journey');
   screen.querySelector('.journey-breadcrumb-title').textContent = journey.title;
   screen.querySelector('#patient-journey-title').textContent = journey.title;
-  screen.querySelector('.journey-subtitle').textContent = `${journey.unit} · Iniciada em ${dataPorExtenso(journey.startDate)}`;
-  screen.querySelector('.journey-heading .status-pill').outerHTML = statusPill(Model.journeyStatus(journey));
-  screen.querySelector('.journey-code strong').textContent = journey.id;
   const situation = Model.journeyStatus(journey);
+  const startLabel = situation === 'Planejada' ? 'Início previsto para' : 'Iniciada em';
+  screen.querySelector('.journey-subtitle').textContent = `${journey.unit} · ${startLabel} ${dataPorExtenso(journey.startDate)}`;
+  screen.querySelector('.journey-heading .status-pill').outerHTML = statusPill(situation);
+  screen.querySelector('.journey-code strong').textContent = journey.id;
   screen.querySelector('.timeline-header h2').textContent = situation === 'Concluída' ? 'Jornada concluída'
     : situation === 'Aguardando conclusão' ? 'Todas as etapas concluídas' : 'Acompanhe suas etapas';
   screen.querySelector('.journey-hint').textContent = `${info.completed} de ${info.total} etapas concluídas`;
@@ -976,12 +975,18 @@ function renderProfessionalHistory() {
   stats[3].textContent = state.patient.unit;
   document.querySelector('#professional-journeys').innerHTML = state.journeys.map((journey) => {
     const info = progress(journey);
-    const stage = journey.stages[Model.currentIndex(journey) === -1 ? journey.stages.length - 1 : Model.currentIndex(journey)];
+    const stage = journey.stages[Model.currentIndex(journey)];
     const situation = Model.journeyStatus(journey);
     const symbol = journeySymbol(journey);
+    let description;
+    if (situation === 'Planejada') description = 'Aguarda início da jornada';
+    else if (situation === 'Concluída') description = 'Jornada concluída';
+    else if (situation === 'Aguardando conclusão') description = 'Etapas concluídas · confirmação pendente';
+    else if (situation === 'Suspensa') description = `Suspensa · etapa ${info.position} de ${info.total}`;
+    else description = stage ? `Etapa atual: ${stage.title} · ${info.position} de ${info.total} etapas` : 'Sem etapa atual';
     return `<article class="professional-journey-card" role="button" tabindex="0" data-screen="professional-manage" data-journey-id="${escaparHtml(journey.id)}" aria-label="Gerenciar ${escaparHtml(journey.title)}">
       <div class="pj-icon ${symbol.css === 'eye' ? 'alt' : ''}">${symbol.glyph}</div><div class="pj-main"><div>${statusPill(situation)}<small>${escaparHtml(journey.id)}</small></div>
-      <h3>${escaparHtml(journey.title)}</h3><p>${escaparHtml(situation === 'Concluída' ? 'Jornada concluída' : situation === 'Aguardando conclusão' ? 'Etapas concluídas · confirmação pendente' : situation === 'Suspensa' ? `Suspensa · etapa ${info.position} de ${info.total}` : `Etapa atual: ${stage.title} · ${info.position} de ${info.total} etapas`)} · ${info.completed} concluídas</p><div class="mini-progress"><span style="width:${info.percent}%"></span></div></div><span class="result-arrow">→</span>
+      <h3>${escaparHtml(journey.title)}</h3><p>${escaparHtml(description)} · ${info.completed} concluídas</p><div class="mini-progress"><span style="width:${info.percent}%"></span></div></div><span class="result-arrow">→</span>
     </article>`;
   }).join('');
   const activity = document.querySelector('.activity-card');
@@ -1837,7 +1842,7 @@ editorEtapas.addEventListener('input', (evento) => {
 function renderDisponibilidade(seletor, jornada) {
   const painel = document.querySelector(seletor);
   const disponibilidade = jornada.stageAvailability || {};
-  const proximas = jornada.stages.filter((etapa) => etapa.status !== 'Concluído');
+  const proximas = Model.orderedStages(jornada).filter((etapa) => etapa.status !== 'Concluído');
   painel.hidden = !proximas.length || ['Suspensa', 'Concluída'].includes(jornada.situacao);
   painel.innerHTML = `<h2>Próximas etapas</h2><ul>${proximas.map((etapa) => {
     const situacao = disponibilidade[etapa.id]?.blockingStageIds ? disponibilidade[etapa.id] : Model.stageAvailability(jornada, etapa);
@@ -1845,7 +1850,8 @@ function renderDisponibilidade(seletor, jornada) {
     const dependencias = situacao.missing.map(nomeDaEtapa);
     const statusDisponivel = etapa.status === 'Aguardando' ? 'Disponível' : etapa.status;
     const resumo = situacao.available ? statusDisponivel : situacao.blocked
-      ? `Bloqueada por pendência em ${situacao.blockingStageIds.map(nomeDaEtapa).join(', ')}` : 'Aguarda ' + dependencias.join(', ');
+      ? `Bloqueada por pendência em ${situacao.blockingStageIds.map(nomeDaEtapa).join(', ')}` : dependencias.length
+        ? 'Aguarda ' + dependencias.join(', ') : 'Aguarda início da jornada';
     return `<li><strong>${escaparHtml(etapa.title)}</strong> · ${escaparHtml(resumo)}</li>`;
   }).join('')}</ul>`;
 }

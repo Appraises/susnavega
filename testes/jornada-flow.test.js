@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { journeyFlow, journeyBranchLayout } = require('../dist/model.js');
+const { journeyFlow, journeyBranchLayout, progress, currentIndex, stageAvailability, nextStep } = require('../dist/model.js');
 
 const stage = (id, dependsOn) => ({ id, dependsOn });
 
@@ -47,6 +47,30 @@ test('preserva a exibição quando os registros contêm ciclos ou referências i
   assert.deepEqual(shape([stage('A', ['B']), stage('B', ['A']), stage('C', [])]), ['A', 'B', 'C']);
   assert.deepEqual(shape([stage('A', ['inexistente']), stage('B', [])]), ['A', 'B']);
   assert.deepEqual(shape([]), []);
+});
+
+test('o progresso acompanha a ordem do grafo e o índice localiza o registro original', () => {
+  const journey = { stages: [
+    { ...stage('retorno', ['exame']), status: 'Aguardando' },
+    { ...stage('exame', ['triagem']), status: 'Em andamento' },
+    { ...stage('triagem', []), status: 'Concluído' }
+  ] };
+  assert.equal(journey.stages[currentIndex(journey)].id, 'exame');
+  assert.equal(progress(journey).position, 2);
+  journey.stages[1].status = 'Concluído';
+  assert.equal(currentIndex(journey), 0);
+  assert.equal(progress(journey).position, 3);
+});
+
+test('pendência antiga bloqueia seus descendentes e preserva uma raiz paralela explícita', () => {
+  const journey = { stages: [
+    { id: 'a', status: 'Concluído', pending: [{ status: 'Aberta', blocking: true }] },
+    { id: 'b', status: 'Concluído' },
+    { id: 'c', status: 'Aguardando' },
+    { id: 'd', status: 'Aguardando', dependsOn: [] }
+  ] };
+  assert.deepEqual(stageAvailability(journey, journey.stages[2]).blockingStageIds, ['a']);
+  assert.equal(nextStep(journey).stageId, 'd');
 });
 
 function branchLayout(stages) {

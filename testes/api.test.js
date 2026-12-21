@@ -132,6 +132,9 @@ test('RF004/RNF005: profissional cria jornada planejada e outro cliente lê exat
   const jornada = await criar();
   assert.equal(jornada.situacao, 'Planejada');
   assert.equal(jornada.stages[0].status, 'Aguardando');
+  assert.equal(jornada.stageAvailability[jornada.stages[0].id].available, false);
+  assert.equal(jornada.nextStep.kind, 'planned');
+  assert.equal(jornada.nextStep.stageId, undefined);
   const vistaPaciente = (await estado(paciente)).journeys.find((item) => item.id === jornada.id);
   assert.deepEqual(vistaPaciente, jornada);
   assert.equal((await estado(outroPaciente, 'PAC-002')).journeys.length, 0);
@@ -211,6 +214,25 @@ test('RNF005: duas edições simultâneas geram um sucesso e um conflito HTTP 40
   assert.equal((await banco.query('SELECT COUNT(*) FROM historico WHERE jornada_id=$1', [jornada.id])).rows[0].count, '2');
 });
 
+test('etapas legadas sem pré-requisitos explícitos avançam em sequência', async () => {
+  let jornada = await criar([
+    { nome: 'Triagem antiga', responsavel: 'Equipe' },
+    { nome: 'Consulta antiga', responsavel: 'Equipe' },
+    { nome: 'Orientação independente', responsavel: 'Equipe', preRequisitos: [] }
+  ]);
+  const [triagem, consulta, orientacao] = jornada.stages;
+  await banco.query("UPDATE etapas SET dados = dados - 'dependsOn' WHERE id IN ($1, $2)", [triagem.id, consulta.id]);
+  const atualizar = (id) => profissional(`/api/jornadas/${jornada.id}/etapas/${id}`, 'PUT', dadosEtapa(jornada));
+  assert.equal((await atualizar(consulta.id)).codigo, 422);
+  assert.equal((await atualizar(orientacao.id)).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.deepEqual(jornada.stageAvailability[consulta.id].missing, [triagem.id]);
+  assert.equal((await atualizar(triagem.id)).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal(jornada.stageAvailability[consulta.id].available, true);
+  assert.equal((await atualizar(consulta.id)).codigo, 200);
+});
+
 // Paralelismo: bloqueio no ramo A deixa o ramo B livre, mas trava a consulta que depende dos dois
 test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos dois', async () => {
   let jornada = await criar([
@@ -218,7 +240,10 @@ test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos doi
     { nome: 'B', responsavel: 'Equipe', preRequisitos: [] },
     { nome: 'Consulta', responsavel: 'Equipe', preRequisitos: [0, 1] }
   ]);
-  const resposta = await profissional(`/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia: { motivo: 'Documento ilegível', acao: 'Reenviar', responsavel: 'Secretariado', bloqueante: true } }));
+  const etapaA = `/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`;
+  assert.equal((await profissional(etapaA, 'PUT', dadosEtapa(jornada, 'Em andamento'))).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  const resposta = await profissional(etapaA, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia: { motivo: 'Documento ilegível', acao: 'Reenviar', responsavel: 'Secretariado', bloqueante: true } }));
   assert.equal(resposta.codigo, 200);
   jornada = (await estado(paciente)).journeys.find((item) => item.id === jornada.id);
   assert.deepEqual(modelo.availableStages(jornada).map((etapa) => etapa.title), ['B']);

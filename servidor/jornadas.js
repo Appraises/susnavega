@@ -192,7 +192,8 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
     exigirAusenciaDeImpedimento(modelo.stageBlockers({ stages: jornada.etapas }, etapa));
   }
   if (['Em andamento', 'Concluído'].includes(dados.situacao)) {
-    exigir(etapa.dependsOn.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
+    const requisitos = modelo.stagePrerequisiteIds(jornada.etapas, etapa);
+    exigir(requisitos.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
   }
   if (['Pendente', 'Devolvido'].includes(dados.situacao)) exigir(pendenciasAbertas(etapa).length, 'Informe motivo, ação e responsável pela pendência.');
   Object.assign(etapa, { status: dados.situacao, owner: responsavel, date: data, observation: observacao, updatedAt: new Date().toISOString() });
