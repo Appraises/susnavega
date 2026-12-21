@@ -192,6 +192,19 @@ function showScreen(id, opcoes = {}) {
   window.scrollTo({ top: 0, behavior: movimentoDaRolagem() });
 }
 
+function journeyCardStatus(journey, next) {
+  if (next.kind === 'complete') {
+    const count = Model.openPendings(journey).length;
+    if (count) return count === 1 ? '1 pendência aberta' : `${count} pendências abertas`;
+    return 'Concluída';
+  }
+  if (next.kind === 'pending') return next.owner === 'Paciente' ? 'Ação necessária' : `Aguardando ${next.owner}`;
+  if (next.kind === 'stage') return `Próximo: ${next.title}`;
+  if (next.kind === 'paused') return 'Jornada suspensa';
+  if (next.kind === 'awaiting-completion') return 'Aguardando conclusão';
+  return next.title;
+}
+
 // Renderiza a home do paciente com as jornadas e o cartão de destaque no topo
 function renderPatientHome() {
   document.querySelector('#patient-home h1').textContent = 'Olá, ' + (session?.role === 'patient' ? session.name.split(' ')[0] : state.patient.shortName.split(' ')[0]);
@@ -205,25 +218,29 @@ function renderPatientHome() {
     const info = progress(journey);
     const next = journey.nextStep || Model.nextStep(journey);
     const symbol = journeySymbol(journey);
+    const cardStatus = journeyCardStatus(journey, next);
     return `<article class="journey-card featured" role="button" tabindex="0" data-screen="patient-journey" data-journey-id="${escaparHtml(journey.id)}" aria-label="Abrir ${escaparHtml(journey.title)}">
       <div class="card-top">${statusPill(Model.journeyStatus(journey))}<span class="card-code">${escaparHtml(journey.id)}</span></div>
       <div class="journey-symbol ${symbol.css}" aria-hidden="true">${symbol.glyph}</div>
       <h3>${escaparHtml(journey.title)}</h3><p>${escaparHtml(journey.unit)} · ${escaparHtml(journey.type)}</p>
       <div class="mini-progress"><span style="width:${info.percent}%"></span></div>
-      <div class="card-progress-label"><span>${info.completed} de ${info.total} concluídas</span><strong>${escaparHtml(next.kind === 'complete' ? 'Concluída' : next.kind === 'paused' ? 'Jornada suspensa' : next.kind === 'awaiting-completion' ? 'Aguardando conclusão' : next.kind === 'pending' ? next.owner === 'Paciente' ? 'Ação necessária' : `Aguardando ${next.owner}` : `Próximo: ${next.title}`)}</strong></div>
-      <footer><span>Atualizada ${escaparHtml(dataResumida(journey.updatedAt.slice(0, 10)))}</span><span class="card-link">Ver jornada →</span></footer>
+      <div class="card-progress-label"><span>${info.completed} de ${info.total} concluídas</span><strong>${escaparHtml(cardStatus)}</strong></div>
+      <footer><span>Atualizada ${escaparHtml(dataResumida(journey.updatedAt))}</span><span class="card-link">Ver jornada →</span></footer>
     </article>`;
   }).join('') : '<p class="empty-state">Nenhuma jornada nesta categoria.</p>';
 
   const emAcompanhamento = active.filter((journey) => Model.journeyStatus(journey) !== 'Suspensa');
-  const pendingJourney = emAcompanhamento.find((journey) => Model.openPendings(journey).some((item) => item.owner === 'Paciente'));
-  const target = pendingJourney || emAcompanhamento.find((journey) => Model.openPendings(journey).length) || active[0];
+  const comPendencias = [...emAcompanhamento, ...complete].map((journey) => ({
+    journey, pendings: Model.openPendings(journey)
+  })).filter(({ pendings }) => pendings.length);
+  const destaque = comPendencias.find(({ pendings }) => pendings.some((item) => item.owner === 'Paciente')) || comPendencias[0];
+  const target = destaque?.journey || active[0];
   const attention = section.querySelector('.attention-card');
   const button = attention.querySelector('button');
   if (target) {
-    const acaoDoPaciente = pendingJourney && Model.openPendings(pendingJourney).find((item) => item.owner === 'Paciente');
-    const next = acaoDoPaciente
-      ? { ...acaoDoPaciente, kind: 'pending', title: acaoDoPaciente.action }
+    const pendencia = destaque?.pendings.find((item) => item.owner === 'Paciente') || destaque?.pendings[0];
+    const next = pendencia
+      ? { ...pendencia, kind: 'pending', title: pendencia.action }
       : target.nextStep || Model.nextStep(target);
     const hasPending = next.kind === 'pending';
     const patientAction = hasPending && next.owner === 'Paciente';
@@ -233,7 +250,7 @@ function renderPatientHome() {
     attention.querySelector('.eyebrow').textContent = patientAction ? 'PRECISA DA SUA ATENÇÃO' : hasPending ? 'PENDÊNCIA COM A EQUIPE' : ['planned', 'paused', 'awaiting-completion'].includes(next.kind) ? 'SITUAÇÃO DA JORNADA' : 'PRÓXIMO PASSO';
     attention.querySelector('strong').textContent = hasPending ? patientAction ? next.title : `${next.owner}: ${next.title}` : next.kind === 'stage' ? `Próximo: ${next.title}` : next.title;
     attention.querySelector('.attention-meta').textContent = hasPending
-      ? `Motivo: ${next.reason} · Responsável: ${next.owner}${next.dueDate ? ` · Prazo: ${dataPorExtenso(next.dueDate)}` : ''}`
+      ? `${target.title} · Motivo: ${next.reason} · Responsável: ${next.owner}${next.dueDate ? ` · Prazo: ${dataPorExtenso(next.dueDate)}` : ''}`
       : [target.title, etapa?.date && dataPorExtenso(etapa.date), etapa?.location].filter(Boolean).join(' · ');
     button.dataset.journeyId = target.id;
     button.dataset.stageId = next.stageId || '';
