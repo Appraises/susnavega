@@ -298,10 +298,16 @@ function journeyNodeCenter(node, bounds) {
   return { x: dot.left + dot.width / 2 - bounds.left, y: dot.top + dot.height / 2 - bounds.top };
 }
 
-function journeyPathClass(from, to) {
+function journeyCompletionClass(stages) {
+  const pending = stages.some((stage) => (stage.pending || []).some((item) => item.status === 'Aberta' && item.blocking === false));
+  return pending ? 'done done-with-pending' : 'done';
+}
+
+function journeyPathClass(from) {
   const blocked = from.classList.contains('blocks-progress') || from.classList.contains('blocked-prerequisite');
   if (blocked) return 'path-blocked';
-  return from.classList.contains('done') && to.classList.contains('done') ? 'path-done' : 'path-shadow';
+  if (!from.classList.contains('done')) return 'path-shadow';
+  return from.classList.contains('done-with-pending') ? 'path-done path-done-pending' : 'path-done';
 }
 
 function paintJourneyPaths(svg, links, vertical, anchors = new Map()) {
@@ -313,7 +319,7 @@ function paintJourneyPaths(svg, links, vertical, anchors = new Map()) {
   for (const { from, to, path, skipsLevel } of links) {
     const route = skipsLevel && (path.dataset.boundary === 'exit' ? 'exit' : 'gutter');
     path.setAttribute('d', journeyCurve(centers.get(from), centers.get(to), vertical, route));
-    path.setAttribute('class', journeyPathClass(from, to));
+    path.setAttribute('class', journeyPathClass(from));
   }
 }
 
@@ -339,7 +345,7 @@ function alignMobileJourneyBranch(panel, svg, main, connectors, vertical) {
     const edge = entering ? panelBounds.top : panelBounds.bottom;
     const mainEdge = edge - mainBounds.top;
     const branchEdge = edge - svgBounds.top;
-    const pathClass = journeyPathClass(previous || anchor, node);
+    const pathClass = journeyPathClass(previous || anchor);
     const verticalLine = (x, fromY, toY) => `M ${x} ${fromY} V ${toY}`;
     path.setAttribute('d', entering ? verticalLine(nodeCenter.x, nodeCenter.y, mainEdge)
       : verticalLine(nodeCenter.x, mainEdge, nodeCenter.y));
@@ -415,7 +421,11 @@ function journeyBranchMap(journey, flow, position, stageButton, detailSlot) {
   const entries = previous ? group.stages.filter((stage) => stagePrerequisites(journey, stage).includes(previous)) : [];
   const exits = next ? stagePrerequisites(journey, next).filter((stage) => stageLevels.has(stage.id)) : [];
   const boundary = (kind, stage, skip) => `<path data-boundary="${kind}" data-stage="${escaparHtml(stage.id)}"${skip ? ' data-skips-level' : ''}></path>`;
-  const anchor = (kind, stage) => `<span class="journey-branch-anchor journey-branch-${kind} ${stage.status === 'Concluído' ? 'done' : ''}" title="${escaparHtml(stage.title)}" aria-hidden="true"><span class="node-dot"></span></span>`;
+  const anchor = (kind, stage) => {
+    const progressClass = stage.status === 'Concluído' && !Model.blockingPendings(stage).length
+      ? journeyCompletionClass([stage]) : Model.stageBlockers(journey, stage).length ? 'blocks-progress' : '';
+    return `<span class="journey-branch-anchor journey-branch-${kind} ${progressClass}" title="${escaparHtml(stage.title)}" aria-hidden="true"><span class="node-dot"></span></span>`;
+  };
   return `<div class="journey-branch-viewport">
     <div class="journey-branch-map" style="--branch-levels:${levelCount};--branch-lanes:${laneCount}">
       <svg class="journey-path journey-branch-path" aria-hidden="true">${edges.map(({ from, to }) =>
@@ -488,7 +498,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
     const callout = pending ? pending.owner === 'Paciente' ? 'AÇÃO NECESSÁRIA' : 'PENDÊNCIA DA EQUIPE' : 'VOCÊ ESTÁ AQUI';
 
     const blockingClass = blockedHere ? 'blocks-progress' : blockedBefore ? 'blocked-prerequisite' : '';
-    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? 'done' : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}"${patient ? ` data-stage-position="${position}"` : ''} ${control} ${current ? 'aria-current="step"' : ''}>
+    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? journeyCompletionClass([stage]) : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}"${patient ? ` data-stage-position="${position}"` : ''} ${control} ${current ? 'aria-current="step"' : ''}>
       ${current ? `<span class="current-callout" aria-hidden="true">${callout}</span><span class="pulse" aria-hidden="true"></span>` : ''}
       <span class="node-dot" aria-hidden="true">${blockedHere ? '!' : done ? '✓' : position}</span>
       <span class="node-copy"><span class="node-caption"><small>${escaparHtml(label)}</small><i class="node-chevron" aria-hidden="true"></i></span>
@@ -511,7 +521,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
       const blockedBefore = !blockedHere && node.stages.some((stage) => stage.status !== 'Concluído' && Model.stageBlockers(journey, stage).length);
       const blockingClass = blockedHere ? 'blocks-progress' : blockedBefore ? 'blocked-prerequisite' : '';
       const preview = node.stages.map((stage, number) => `<span class="journey-branch-marker ${Model.blockingPendings(stage).length ? 'marker-blocked' : ''}" style="--marker-depth:${number + 1}">${position}.${number + 1}</span>`).join('');
-      content = `<button type="button" class="timeline-node spine-node journey-branch-toggle ${blockingClass} ${complete === node.stages.length && !blockedHere ? 'done' : ''}" style="--preview-depth:${node.stages.length}" data-branch-id="${escaparHtml(node.id)}" aria-controls="${panelId}" aria-expanded="false">
+      content = `<button type="button" class="timeline-node spine-node journey-branch-toggle ${blockingClass} ${complete === node.stages.length && !blockedHere ? journeyCompletionClass(node.stages) : ''}" style="--preview-depth:${node.stages.length}" data-branch-id="${escaparHtml(node.id)}" aria-controls="${panelId}" aria-expanded="false">
         <span class="journey-branch-preview" aria-hidden="true">${preview}</span>
         <span class="node-dot branch-dot" aria-hidden="true">${position}</span>
         <span class="node-copy"><span class="node-caption"><small>ETAPA ${position}</small><i class="node-chevron" aria-hidden="true"></i></span>

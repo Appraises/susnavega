@@ -213,6 +213,7 @@ h1 { margin-bottom: 8px; color: var(--navy-950); font-size: clamp(2rem, 4vw, 3.4
 .journey-path path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .journey-path .path-shadow { stroke: #d7e6e8; stroke-width: 5; stroke-dasharray: 1 13; }
 .journey-path .path-done { stroke: #8bdfd2; stroke-width: 6; }
+.journey-path .path-done-pending { stroke: #d58442; }
 .journey-path .path-blocked { stroke: #dc966b; stroke-width: 5; stroke-dasharray: 1 13; }
 .timeline-node {
   --dot-size: 52px;
