@@ -734,17 +734,6 @@ function fillPatientDetail(panel, journey, stage) {
   }
 }
 
-function overlapArea(a, b) {
-  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
-    * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-}
-
-function coversCenter(rect, target) {
-  const x = target.left + target.width / 2;
-  const y = target.top + target.height / 2;
-  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-}
-
 function pointPatientDetail(card, rect, anchorX, anchorY) {
   const horizontalGap = Math.max(rect.left - anchorX, anchorX - rect.right);
   const verticalGap = Math.max(rect.top - anchorY, anchorY - rect.bottom);
@@ -766,7 +755,10 @@ function positionPatientDetails(spine) {
   const layer = spine.querySelector('.journey-detail-layer');
   if (!layer || !spine.clientWidth) return;
   const elements = [...spine.querySelectorAll('.journey-stage-detail')];
-  if (!elements.length) return;
+  if (!elements.length) {
+    spine.style.removeProperty('min-height');
+    return;
+  }
   const compact = getComputedStyle(spine).getPropertyValue('--journey-vertical').trim() === '1';
   const buttons = [...spine.querySelectorAll('.timeline-node')].filter((button) => !button.closest('[hidden]'));
   const stages = new Map(buttons.filter((button) => button.dataset.stageId).map((button) => [button.dataset.stageId, button]));
@@ -781,6 +773,7 @@ function positionPatientDetails(spine) {
     }
   }
   if (compact) {
+    spine.style.removeProperty('min-height');
     const anchors = elements.flatMap((card) => {
       const dot = stages.get(card.dataset.detailStageId)?.querySelector('.node-dot').getBoundingClientRect();
       return dot ? [[card, dot.left + dot.width / 2 - card.getBoundingClientRect().left]] : [];
@@ -789,77 +782,56 @@ function positionPatientDetails(spine) {
     return;
   }
   const bounds = layer.getBoundingClientRect();
-  const top = Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
-  const viewport = { left: 0, right: document.documentElement.clientWidth, top, bottom: window.innerHeight };
-  const nodes = buttons.map((button) => ({
-    id: button.dataset.stageId, dot: button.querySelector('.node-dot').getBoundingClientRect(),
-    box: button.getBoundingClientRect(), main: button.classList.contains('spine-node')
-  }));
-  const mainNodes = nodes.filter((node) => node.main);
-  const leftLimit = bounds.left;
-  const rightLimit = bounds.right;
-  const cards = elements.map((card) => ({ card, width: card.offsetWidth, height: card.offsetHeight }));
-  const occupied = [];
-  const positions = [];
-  for (const { card, width, height } of cards) {
-    const anchor = nodes.find((node) => node.id === card.dataset.detailStageId);
-    if (!anchor) continue;
-    const { dot, box } = anchor;
-    const gap = 9;
-    const middle = dot.left + dot.width / 2;
+  const trackBottom = spine.querySelector('.journey-spine-track').getBoundingClientRect().bottom;
+  const obstacles = buttons.map((button) => button.getBoundingClientRect());
+  for (const label of spine.querySelectorAll('.current-callout, .journey-branch-close, .journey-branch-title, .journey-branch-marker')) {
+    if (label.getClientRects().length) obstacles.push(label.getBoundingClientRect());
+  }
+  let contentBottom = trackBottom;
+  const gap = 10;
+
+  for (const card of elements) {
+    const button = stages.get(card.dataset.detailStageId);
+    if (!button) continue;
+    const dot = button.querySelector('.node-dot').getBoundingClientRect();
+    const centerX = dot.left + dot.width / 2;
     const centerY = dot.top + dot.height / 2;
-    const centered = middle - width / 2;
-    const beside = centerY - height / 2;
-    const candidates = [
-      [box.right + gap, beside], [box.left - width - gap, beside],
-      [dot.right + gap, beside], [dot.left - width - gap, beside],
-      [dot.right + gap, dot.bottom + gap], [dot.left - width - gap, dot.bottom + gap],
-      [centered, box.bottom + gap], [centered, dot.top - height - gap],
-      [centered, dot.bottom + gap], [box.right + gap, box.top], [box.left - width - gap, box.top],
-      [dot.right + gap, box.bottom - height], [dot.left - width - gap, box.bottom - height],
-      [centered, beside]
-    ];
-    for (const other of occupied) {
-      candidates.push([centered, other.bottom + gap], [centered, other.top - height - gap]);
+    const { width, height } = card.getBoundingClientRect();
+    // Os cantos livres entre nós e cartões também são opções perto da etapa.
+    const columns = new Set([bounds.left, bounds.right - width, centerX - width / 2]);
+    const rows = new Set([bounds.top, centerY - height / 2]);
+    for (const item of obstacles) {
+      columns.add(item.right + gap);
+      columns.add(item.left - width - gap);
+      rows.add(item.bottom + gap);
+      rows.add(item.top - height - gap);
     }
-    for (const node of mainNodes) {
-      if (node === anchor) continue;
-      for (const x of [centered, leftLimit, rightLimit - width]) {
-        candidates.push([x, node.box.top - height - gap], [x, node.box.bottom + gap]);
-      }
-    }
-    const anchorVisible = overlapArea(viewport, dot) > 0;
+
     let best;
-    for (const [x, y] of candidates) {
-      const left = Math.max(leftLimit, Math.min(x, rightLimit - width));
-      const cardTop = Math.max(bounds.top, y);
-      const rect = { left, top: cardTop, right: left + width, bottom: cardTop + height };
-      const gapFromNode = Math.hypot(
-        Math.max(rect.left - middle, middle - rect.right, 0),
-        Math.max(rect.top - centerY, centerY - rect.bottom, 0)
-      );
-      const nearby = gapFromNode <= 200;
-      const coversAnchor = overlapArea(rect, dot) > 0;
-      const coversMainControl = mainNodes.some((node) => node !== anchor
-        && (coversCenter(rect, node.dot) || coversCenter(rect, node.box)));
-      let cost = Math.hypot(left + width / 2 - middle, cardTop + height / 2 - centerY) * 8;
-      if (anchorVisible) cost += (width * height - overlapArea(viewport, rect)) * .25;
-      for (const other of occupied) cost += overlapArea(rect, other) * 12;
-      for (const node of nodes) {
-        cost += overlapArea(rect, node.dot) * 13 + overlapArea(rect, node.box) * (node.main ? 3 : .7);
-      }
-      const rank = Number(coversAnchor) * 8 + Number(coversMainControl) * 4 + Number(!nearby) * 2;
-      if (!best || rank < best.rank || (rank === best.rank && cost < best.cost)) {
-        best = { rect, cost, rank };
+    let bestDistance = Infinity;
+    for (const left of columns) {
+      if (left < bounds.left || left + width > bounds.right + 0.01) continue;
+      for (const top of rows) {
+        if (top < bounds.top) continue;
+        const rect = { left, top, right: left + width, bottom: top + height };
+        const collides = obstacles.some((item) => rect.left < item.right + gap && rect.right > item.left - gap
+          && rect.top < item.bottom + gap && rect.bottom > item.top - gap);
+        if (collides) continue;
+        const distance = Math.hypot(left + width / 2 - centerX, top + height / 2 - centerY);
+        if (distance < bestDistance) {
+          best = rect;
+          bestDistance = distance;
+        }
       }
     }
-    occupied.push(best.rect);
-    positions.push({ card, rect: best.rect, anchorX: middle, anchorY: centerY });
+    // A fileira abaixo de todos os obstáculos sempre cabe na largura da trilha.
+    if (!best) continue;
+    obstacles.push(best);
+    contentBottom = Math.max(contentBottom, best.bottom);
+    card.style.transform = `translate(${best.left - bounds.left}px, ${best.top - bounds.top}px)`;
+    pointPatientDetail(card, best, centerX, centerY);
   }
-  for (const { card, rect, anchorX, anchorY } of positions) {
-    card.style.transform = `translate(${rect.left - bounds.left}px, ${rect.top - bounds.top}px)`;
-    pointPatientDetail(card, rect, anchorX, anchorY);
-  }
+  spine.style.minHeight = `${Math.ceil(contentBottom - bounds.top)}px`;
 }
 
 // Respeita a preferência do sistema por menos animação na rolagem
