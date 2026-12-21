@@ -4,6 +4,7 @@
 const { randomUUID } = require('node:crypto');
 const { notificar } = require('./avisos.js');
 const { exigir, texto, dataValida, permitir } = require('./validacao.js');
+const { unidadeDaJornada } = require('./locais.js');
 const modelo = require('../dist/model.js');
 
 const SITUACOES_ETAPA = ['Aguardando', 'Agendado', 'Em andamento', 'Concluído', 'Pendente', 'Devolvido'];
@@ -87,7 +88,8 @@ async function criarJornada(conexao, usuario, dados) {
   exigir(paciente.rowCount, 'Paciente não encontrado.', 404);
   const titulo = texto(dados.titulo, 'nome da jornada', true, 150);
   const tipo = texto(dados.tipo, 'tipo', true, 100);
-  const unidade = texto(dados.unidade, 'unidade', true, 150);
+  const local = await unidadeDaJornada(conexao, dados);
+  const unidade = local.nome;
   const inicio = dataValida(dados.inicio);
   const objetivo = texto(dados.objetivo, 'objetivo');
   exigir(Array.isArray(dados.etapas) && dados.etapas.length >= 1 && dados.etapas.length <= 6, 'Defina de 1 a 6 etapas.');
@@ -99,16 +101,19 @@ async function criarJornada(conexao, usuario, dados) {
   const etapas = dados.etapas.map((entrada, ordem) => ({
     id: `${id}-S${ordem + 1}`, title: texto(entrada.nome, 'nome da etapa', true, 150),
     owner: texto(entrada.responsavel, 'responsável', true, 150), status: 'Aguardando', date: '',
-    location: unidade, summary: 'Etapa registrada pela equipe responsável.', observation: '', pending: [],
+    location: unidade, summary: '', observation: '', pending: [],
     dependsOn: (entrada.preRequisitos ?? (ordem ? [ordem - 1] : [])).map((indice) => {
       exigir(Number.isInteger(indice) && indice >= 0 && indice < dados.etapas.length, 'Pré-requisito inválido.');
       return `${id}-S${indice + 1}`;
     })
   }));
   validarDependencias(etapas);
-  await conexao.query('INSERT INTO jornadas VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,$9)', [id, dados.pacienteId, titulo, tipo, unidade, inicio, objetivo, 'Planejada', new Date().toISOString()]);
+  await conexao.query(
+    'INSERT INTO jornadas (id,paciente_id,titulo,tipo,unidade,inicio,objetivo,situacao,atualizada_em,local_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [id, dados.pacienteId, titulo, tipo, unidade, inicio, objetivo, 'Planejada', new Date().toISOString(), local.id]
+  );
   for (const [ordem, etapa] of etapas.entries()) {
-    await conexao.query('INSERT INTO etapas VALUES ($1,$2,$3,$4)', [etapa.id, id, ordem, etapa]);
+    await conexao.query('INSERT INTO etapas (id,jornada_id,ordem,dados,local_id) VALUES ($1,$2,$3,$4,$5)', [etapa.id, id, ordem, etapa, local.id]);
   }
   await registrarEvento(conexao, { id }, usuario, 'Jornada criada', { to: 'Planejada' });
   return id;
@@ -187,7 +192,8 @@ async function atualizarEtapa(conexao, usuario, jornadaId, etapaId, dados) {
     exigirAusenciaDeImpedimento(modelo.stageBlockers({ stages: jornada.etapas }, etapa));
   }
   if (['Em andamento', 'Concluído'].includes(dados.situacao)) {
-    exigir(etapa.dependsOn.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
+    const requisitos = modelo.stagePrerequisiteIds(jornada.etapas, etapa);
+    exigir(requisitos.every((id) => jornada.etapas.find((item) => item.id === id)?.status === 'Concluído'), 'Conclua os pré-requisitos desta etapa.');
   }
   if (['Pendente', 'Devolvido'].includes(dados.situacao)) exigir(pendenciasAbertas(etapa).length, 'Informe motivo, ação e responsável pela pendência.');
   Object.assign(etapa, { status: dados.situacao, owner: responsavel, date: data, observation: observacao, updatedAt: new Date().toISOString() });

@@ -70,16 +70,21 @@ async function consultarEstado(conexao, usuario, pacienteId) {
   const cadastro = await conexao.query('SELECT dados FROM pacientes WHERE id=$1', [pacienteId]);
   exigir(cadastro.rowCount, 'Paciente não encontrado.', 404);
   const consulta = await conexao.query(
-    `SELECT j.*,
+    `SELECT j.*, l.nome AS local_nome, l.link AS local_link,
        CASE WHEN j.situacao = 'Suspensa' THEN (
          SELECT h.dados->>'reason' FROM historico h
          WHERE h.jornada_id = j.id AND h.dados->>'type' = 'journey-situation' AND h.dados->>'to' = 'Suspensa'
          ORDER BY h.dados->>'at' DESC, h.id DESC LIMIT 1
        ) END AS motivo_suspensao
-     FROM jornadas j WHERE j.paciente_id = $1 ORDER BY j.atualizada_em DESC, j.id`,
+     FROM jornadas j LEFT JOIN locais l ON l.id = j.local_id
+     WHERE j.paciente_id = $1 ORDER BY j.atualizada_em DESC, j.id`,
     [pacienteId]
   );
-  const etapas = await conexao.query('SELECT e.* FROM etapas e JOIN jornadas j ON j.id=e.jornada_id WHERE j.paciente_id=$1 ORDER BY e.ordem', [pacienteId]);
+  const etapas = await conexao.query(
+    `SELECT e.*, l.nome AS local_nome, l.link AS local_link
+     FROM etapas e JOIN jornadas j ON j.id=e.jornada_id LEFT JOIN locais l ON l.id=e.local_id
+     WHERE j.paciente_id=$1 ORDER BY e.ordem`, [pacienteId]
+  );
   const encaminhamentos = await conexao.query(
     `SELECT en.*, j.titulo AS titulo_jornada, j.versao AS versao_jornada,
       p.nome AS nome_paciente, u.nome AS atualizado_por, e.dados->>'title' AS nome_etapa
@@ -98,13 +103,17 @@ async function consultarEstado(conexao, usuario, pacienteId) {
   ) : { rows: [] };
   const jornadas = consulta.rows.map((registro) => ({
     id: registro.id, patientId: registro.paciente_id, title: registro.titulo, type: registro.tipo,
-    unit: registro.unidade, startDate: registro.inicio, objective: registro.objetivo, updatedAt: registro.atualizada_em,
+    unit: registro.local_nome || registro.unidade, unitLink: registro.local_link || '',
+    startDate: registro.inicio, objective: registro.objetivo, updatedAt: registro.atualizada_em,
     situation: { Planejada: 'Aguardando', Ativa: 'Em andamento', Suspensa: 'Suspensa', Concluída: 'Concluída' }[registro.situacao],
     situationReason: registro.motivo_suspensao,
     situacao: registro.situacao, versao: registro.versao,
     stages: etapas.rows.filter((etapa) => etapa.jornada_id === registro.id).map((etapa) => {
       const vinculos = reusos.rows.filter((item) => item.etapa_id === etapa.id).map((item) => item.dados);
-      return vinculos.length ? { ...etapa.dados, reusedResults: vinculos } : etapa.dados;
+      return {
+        ...etapa.dados, location: etapa.local_nome || etapa.dados.location, locationLink: etapa.local_link || '',
+        ...(vinculos.length ? { reusedResults: vinculos } : {})
+      };
     })
   }));
   const historico = await conexao.query('SELECT h.dados FROM historico h JOIN jornadas j ON j.id=h.jornada_id WHERE j.paciente_id=$1 ORDER BY h.dados->>\'at\' DESC LIMIT 100', [pacienteId]);

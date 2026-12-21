@@ -67,10 +67,7 @@
     state.version = 2;
     state.journeys.forEach((journey) => {
       journey.stages.forEach((stage) => {
-        if (!Array.isArray(stage.dependsOn)) {
-          const index = journey.stages.indexOf(stage);
-          stage.dependsOn = index ? [journey.stages[index - 1].id] : [];
-        }
+        stage.dependsOn = stagePrerequisiteIds(journey.stages, stage);
         if (stage.owner === 'Regulação') stage.owner = 'Secretariado';
         if (stage.title === 'Análise da regulação') {
           stage.title = 'Encaminhamento à oftalmologia';
@@ -83,6 +80,13 @@
     });
     state.events.forEach((event) => { if (event.actor === 'Regulação') event.actor = 'Secretariado'; });
     return state;
+  }
+
+  // Registros antigos, sem a lista de dependências, seguem a ordem de cadastro.
+  function stagePrerequisiteIds(stages, stage) {
+    if (Array.isArray(stage.dependsOn)) return stage.dependsOn;
+    const previous = stages[stages.indexOf(stage) - 1];
+    return previous ? [previous.id] : [];
   }
 
   function blockingPendings(stage) {
@@ -99,7 +103,7 @@
       if (!current || visited.has(current.id)) continue;
       visited.add(current.id);
       if (blockingPendings(current).length) blockers.push(current);
-      for (const id of current.dependsOn || []) next.push(stages.get(id));
+      for (const id of stagePrerequisiteIds(journey.stages, current)) next.push(stages.get(id));
     }
     return blockers;
   }
@@ -110,10 +114,11 @@
 
   // Checa se a etapa já pode andar, de acordo com pré-requisitos e bloqueios
   function stageAvailability(journey, stage) {
-    const missing = (stage.dependsOn || []).filter((id) => journey.stages.find((item) => item.id === id)?.status !== 'Concluído');
+    const missing = stagePrerequisiteIds(journey.stages, stage).filter((id) => journey.stages.find((item) => item.id === id)?.status !== 'Concluído');
     const blockingStageIds = stageBlockers(journey, stage).map((item) => item.id);
     const blocked = blockingStageIds.length > 0;
-    return { available: stage.status !== 'Concluído' && !missing.length && !blocked && !['Suspensa', 'Concluída'].includes(journey.situation), missing, blocked, blockingStageIds };
+    const active = !['Planejada', 'Suspensa', 'Concluída'].includes(journey.situacao || journey.situation);
+    return { available: active && stage.status !== 'Concluído' && !missing.length && !blocked, missing, blocked, blockingStageIds };
   }
 
   // Filtra e ordena as etapas que já estão liberadas na jornada
@@ -129,7 +134,7 @@
       if (visiting.has(stage.id)) throw new Error('As dependências não podem formar um ciclo.');
       if (visited.has(stage.id)) return;
       visiting.add(stage.id);
-      for (const id of stage.dependsOn || []) {
+      for (const id of stagePrerequisiteIds(journey.stages, stage)) {
         const prerequisite = journey.stages.find((item) => item.id === id);
         if (!prerequisite || id === stage.id) throw new Error('Escolha outra etapa da mesma jornada como pré-requisito.');
         visit(prerequisite);
@@ -160,9 +165,8 @@
     const prerequisites = new Map();
     const dependents = new Map(stages.map((stage) => [stage.id, []]));
     const remaining = new Map();
-    stages.forEach((stage, index) => {
-      const ids = Array.isArray(stage.dependsOn) ? stage.dependsOn : index ? [stages[index - 1].id] : [];
-      const uniqueIds = [...new Set(ids)];
+    stages.forEach((stage) => {
+      const uniqueIds = [...new Set(stagePrerequisiteIds(stages, stage))];
       prerequisites.set(stage.id, uniqueIds);
       remaining.set(stage.id, uniqueIds.length);
     });
@@ -278,16 +282,27 @@
     return { nodes, edges, levelCount: layers.length, laneCount };
   }
 
-  // Pega o índice da primeira etapa que ainda não acabou
+  function orderedStages(journey) {
+    return journeyFlow(journey).flatMap((node) => node.type === 'group' ? node.stages : [node.stage]);
+  }
+
+  function currentStage(journey, order) {
+    const { stageId } = nextStep(journey);
+    return order.find((stage) => stage.id === stageId && stage.status !== 'Concluído')
+      || order.find((stage) => stage.status !== 'Concluído');
+  }
+
+  // Os chamadores usam esse índice para acessar o registro original.
   function currentIndex(journey) {
-    return journey.stages.findIndex((stage) => stage.status !== 'Concluído');
+    return journey.stages.indexOf(currentStage(journey, orderedStages(journey)));
   }
 
   // Calcula posição atual, quantas etapas já foram concluídas e a porcentagem
   function progress(journey) {
     const total = journey.stages.length;
     const completed = journey.stages.filter((stage) => stage.status === 'Concluído').length;
-    const current = currentIndex(journey);
+    const order = orderedStages(journey);
+    const current = order.indexOf(currentStage(journey, order));
     return { position: current === -1 ? total : current + 1, completed, total, percent: total ? Math.round(completed / total * 100) : 0 };
   }
 
@@ -295,7 +310,7 @@
   function journeyStatus(journey) {
     if (journey.situacao === 'Planejada') return 'Planejada';
     if (journey.situation === 'Suspensa' || journey.situation === 'Concluída') return journey.situation;
-    if (currentIndex(journey) === -1) return 'Aguardando conclusão';
+    if (journey.stages.every((stage) => stage.status === 'Concluído')) return 'Aguardando conclusão';
     if (journey.situation === 'Em andamento') return 'Em andamento';
     return journey.stages.some((stage) => stage.status !== 'Aguardando') ? 'Em andamento' : 'Aguardando';
   }
@@ -314,12 +329,13 @@
     if (situation === 'Concluída') return { kind: 'complete', title: 'Jornada concluída' };
     const available = availableStages(journey);
     if (available.length) return { kind: 'stage', title: available[0].title, stageId: available[0].id };
-    const pending = openPendings(journey).find((item) => item.owner === 'Paciente') || openPendings(journey)[0];
+    const pendings = openPendings(journey);
+    const pending = pendings.find((item) => item.owner === 'Paciente') || pendings[0];
     if (pending) return { kind: 'pending', title: pending.action, owner: pending.owner, reason: pending.reason, stageId: pending.stageId };
-    const index = currentIndex(journey);
-    if (index === -1) return { kind: 'awaiting-completion', title: 'Aguardando conclusão pela equipe de saúde' };
+    if (situation === 'Planejada') return { kind: 'planned', title: 'Aguardando início da jornada' };
+    if (situation === 'Aguardando conclusão') return { kind: 'awaiting-completion', title: 'Aguardando conclusão pela equipe de saúde' };
     return { kind: 'waiting', title: 'Aguarde a conclusão dos pré-requisitos pela equipe.' };
   }
 
-  return { localDate, seedState, normalizeState, blockingPendings, stageBlockers, requiresStageClearance, stageAvailability, availableStages, validateDependencies, journeyFlow, journeyBranchLayout, currentIndex, progress, journeyStatus, openPendings, nextStep };
+  return { localDate, seedState, normalizeState, stagePrerequisiteIds, orderedStages, blockingPendings, stageBlockers, requiresStageClearance, stageAvailability, availableStages, validateDependencies, journeyFlow, journeyBranchLayout, currentIndex, progress, journeyStatus, openPendings, nextStep };
 });

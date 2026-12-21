@@ -10,6 +10,7 @@ const { listarAvisos, marcarAvisoComoLido } = require('./avisos.js');
 const { importarResultado, confirmarReuso } = require('./resultados.js');
 const { consultarEstado, buscarPacientes, consultarIndicadores, consultarDetalhesIndicador } = require('./consultas.js');
 const { criarJornada, atualizarEtapa, alterarSituacao } = require('./jornadas.js');
+const { listarLocais, salvarLocal } = require('./locais.js');
 const {
   listarEncaminhamentos, listarOpcoes, buscarPacientesEncaminhamento, listarJornadasEncaminhamento,
   listarEtapasEncaminhamento, salvarEncaminhamento
@@ -155,6 +156,15 @@ function criarAplicacao(banco, opcoes = {}) {
   aplicacao.get('/api/indicadores/detalhes', async (requisicao, resposta) => {
     const { grupo, situacao } = requisicao.query;
     resposta.json(await consultarDetalhesIndicador(banco, requisicao.usuario, grupo, situacao));
+  });
+  aplicacao.get('/api/locais', async (requisicao, resposta) => {
+    resposta.json({ locais: await listarLocais(banco, requisicao.usuario) });
+  });
+  aplicacao.post('/api/locais', async (requisicao, resposta) => {
+    resposta.status(201).json(await salvarLocal(banco, requisicao.usuario, requisicao.body || {}));
+  });
+  aplicacao.put('/api/locais/:id', async (requisicao, resposta) => {
+    resposta.json(await salvarLocal(banco, requisicao.usuario, requisicao.body || {}, requisicao.params.id));
   });
   // Fallback 404 pra qualquer rota /api que não existe
   aplicacao.use('/api', (requisicao, resposta) => resposta.status(404).json({ mensagem: 'Operação não encontrada.' }));

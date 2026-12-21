@@ -23,8 +23,9 @@ function dataPorExtenso(value) {
 
 // Versão curta da data pros cards e etapas
 function dataResumida(value) {
-  const date = lerDataLocal(value);
-  return date ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(date) : 'Sem data';
+  // Um instante precisa ser convertido ao fuso do paciente; datas de agenda já são locais.
+  const date = value?.includes('T') ? new Date(value) : lerDataLocal(value);
+  return date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(date) : 'Sem data';
 }
 
 // Formata dia e hora pros eventos e avisos

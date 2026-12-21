@@ -8,7 +8,8 @@
 <meta content="FLUXSUS para acompanhamento de jornadas de cuidado com dados sintéticos." name="description"/>
 <title>FLUXSUS — Jornadas de cuidado</title>
 <link href="./assets/fluxsus-symbol.svg" rel="icon" type="image/svg+xml"/>
-<link href="./styles.css?v=jornada-etapa-atual" rel="stylesheet"/>
+<link href="./styles.css?v=jornada-fechar-grupo" rel="stylesheet"/>
+<link href="./locais.css?v=jornada-detalhes-local" rel="stylesheet"/>
 </head>
 <body>
 <!-- Tela de login com as contas de demonstração -->
@@ -79,7 +80,7 @@
 <button class="nav-item" data-screen="professional-manage">Gerenciar jornada</button>
 <button class="nav-item" data-screen="professional-import">Resultados</button>
 </nav>
-<nav class="header-nav manager-nav hidden" aria-label="Telas da Gestão"><button class="nav-item" data-screen="manager-dashboard">Indicadores</button></nav>
+<nav class="header-nav manager-nav hidden" aria-label="Telas da Gestão"><button class="nav-item" data-screen="manager-dashboard">Indicadores</button><button class="nav-item" data-screen="manager-locations">Locais de atendimento</button></nav>
 <nav aria-label="Telas do Secretariado" class="header-nav secretariat-nav hidden">
 <button class="nav-item active" data-screen="secretariat-referrals">Encaminhamentos</button>
 </nav>
@@ -105,6 +106,29 @@
   </div>
   <div id="manager-detail-content" class="manager-detail-content" aria-live="polite"></div>
 </dialog>
+</section>
+<section id="manager-locations" class="screen" aria-labelledby="manager-locations-title">
+  <div class="page-heading locations-heading">
+    <div>
+      <h1 id="manager-locations-title">Locais de atendimento</h1>
+      <p>Gerencie os nomes e os links de localização usados nas jornadas.</p>
+    </div>
+    <button class="primary-button" id="add-location" type="button">Adicionar local</button>
+  </div>
+  <p id="locations-status" class="locations-status" role="status"></p>
+  <ul id="locations-list" class="locations-list" aria-label="Locais cadastrados"></ul>
+  <dialog id="manager-location-dialog" class="locations-dialog" aria-labelledby="location-dialog-title">
+    <form id="location-form">
+      <h2 id="location-dialog-title">Adicionar local</h2>
+      <label>Nome do local<input id="location-name" name="nome" required maxlength="150" placeholder="Ex.: Clínica Escola"></label>
+      <label>Link de localização<input id="location-link" name="link" type="url" maxlength="2000" placeholder="https://"></label>
+      <p id="location-error" class="location-error" role="alert" hidden></p>
+      <div class="locations-dialog-actions">
+        <button class="ghost-button" id="cancel-location" type="button">Cancelar</button>
+        <button class="primary-button" type="submit">Salvar local</button>
+      </div>
+    </form>
+  </dialog>
 </section>
 <!-- Tela do Secretariado pra listar e atualizar encaminhamentos -->
 <section aria-labelledby="secretariat-referrals-title" class="screen professional-screen" id="secretariat-referrals">
@@ -185,19 +209,38 @@
 <template id="patient-stage-detail-template">
 <section class="detail-panel journey-stage-detail">
 <header class="detail-top">
-<div class="detail-heading"><h2 class="detail-title" tabindex="-1"></h2><span class="status-pill"></span></div>
-<button class="ghost-button" data-close-stage-detail type="button" aria-label="Fechar detalhes">×</button>
+<div class="detail-heading">
+  <span class="detail-step"></span>
+  <h2 class="detail-title" tabindex="-1"></h2>
+</div>
+<button class="ghost-button" data-close-stage-detail type="button" aria-label="Fechar detalhes">
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2.5">
+    <path d="M4 4l8 8M12 4l-8 8"/>
+  </svg>
+</button>
+<div class="detail-status-row">
+  <span class="status-pill"></span>
+  <span class="detail-last-update" hidden>Última atualização em <time></time></span>
+</div>
 </header>
 <div class="journey-stage-detail-body">
-<p class="detail-summary"></p>
+<div class="pending-box" hidden></div>
+<dl class="detail-list">
+<div><dt>Data da etapa</dt><dd>
+  <svg class="detail-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 10h16"/></svg>
+  <strong class="detail-date"></strong>
+</dd></div>
+<div><dt>Local</dt><dd>
+  <svg class="detail-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 10c0 4-6 9-6 9s-6-5-6-9a6 6 0 1 1 12 0Z"/><circle cx="12" cy="10" r="2"/></svg>
+  <strong class="detail-location"></strong>
+</dd></div>
+<div><dt>Responsável</dt><dd>
+  <svg class="detail-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg>
+  <span><span class="detail-owner-label" aria-hidden="true">Responsável · </span><strong class="detail-owner"></strong></span>
+</dd></div>
+</dl>
 <div class="stage-requirements" hidden><strong>Pré-requisitos</strong><ul></ul></div>
-<div class="detail-list">
-<div><span class="detail-icon">▣</span><span><small>Data prevista ou realizada</small><strong>24 de setembro</strong></span></div>
-<div><span class="detail-icon">⌖</span><span><small>Local</small><strong>Hospital Universitário — Bloco B</strong></span></div>
-<div><span class="detail-icon">♙</span><span><small>Responsável</small><strong>Setor de Cardiologia</strong></span></div>
-</div>
-<div class="pending-box"></div>
-<footer></footer>
+<p class="detail-summary" hidden></p>
 </div>
 </section>
 </template>
@@ -428,6 +471,7 @@
 <script src="./sincronizacao.js?v=selecao-encaminhamentos"></script>
 <script src="./gestao.js?v=oito-janelas"></script>
 <script src="./encaminhamento-selecao.js?v=sugestoes-pacientes"></script>
-<script src="./app.js?v=jornada-etapa-atual"></script>
+<script src="./locais.js?v=jornada-detalhes-local"></script>
+<script src="./app.js?v=jornada-fechar-grupo"></script>
 </body>
 </html>

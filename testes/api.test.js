@@ -132,9 +132,55 @@ test('RF004/RNF005: profissional cria jornada planejada e outro cliente lê exat
   const jornada = await criar();
   assert.equal(jornada.situacao, 'Planejada');
   assert.equal(jornada.stages[0].status, 'Aguardando');
+  assert.equal(jornada.stageAvailability[jornada.stages[0].id].available, false);
+  assert.equal(jornada.nextStep.kind, 'planned');
+  assert.equal(jornada.nextStep.stageId, undefined);
   const vistaPaciente = (await estado(paciente)).journeys.find((item) => item.id === jornada.id);
   assert.deepEqual(vistaPaciente, jornada);
   assert.equal((await estado(outroPaciente, 'PAC-002')).journeys.length, 0);
+});
+
+test('locais: gestão mantém o nome e o link e a jornada vinculada acompanha a atualização', async () => {
+  const caminho = '/api/locais';
+  const dados = { nome: 'Anexo para exames', link: 'https://mapas.example/anexo' };
+  assert.equal((await criarCliente()(caminho)).codigo, 401);
+  assert.equal((await paciente(caminho)).codigo, 403);
+  assert.equal((await secretariado(caminho, 'POST', dados)).codigo, 403);
+  assert.equal((await profissional(caminho, 'POST', dados)).codigo, 403);
+  const legado = (await gestor(caminho)).conteudo.locais.find(({ nome }) => nome === 'Hospital Universitário');
+  assert.ok(legado?.id);
+  assert.equal((await estado()).journeys.find(({ id }) => id === 'JN-2048').unit, legado.nome);
+
+  for (const link of ['javascript:alert(1)', '//example.org/mapa', 'https://usuario:senha@example.org/mapa']) {
+    assert.equal((await gestor(caminho, 'POST', { ...dados, link })).codigo, 422);
+  }
+  const local = await gestor(caminho, 'POST', dados);
+  assert.equal(local.codigo, 201);
+  assert.deepEqual(local.conteudo, { id: local.conteudo.id, ...dados });
+  assert.equal((await gestor(caminho, 'POST', { ...dados, nome: ' ANEXO PARA EXAMES ' })).codigo, 409);
+  assert.ok((await profissional(caminho)).conteudo.locais.some(({ id }) => id === local.conteudo.id));
+
+  const dadosJornada = {
+    pacienteId: 'PAC-001', titulo: 'Jornada no anexo', objetivo: 'Verificar o local da consulta',
+    tipo: 'Consulta', inicio: '2026-11-21', localId: local.conteudo.id,
+    etapas: [{ nome: 'Avaliação', responsavel: 'Equipe hospitalar' }]
+  };
+  assert.equal((await profissional('/api/jornadas', 'POST', { ...dadosJornada, localId: 'LOC-ausente' })).codigo, 422);
+  const criada = await profissional('/api/jornadas', 'POST', dadosJornada);
+  assert.equal(criada.codigo, 201);
+  const alterados = { nome: 'Anexo de Diagnóstico', link: 'https://mapas.example/diagnostico' };
+  const registro = `${caminho}/${local.conteudo.id}`;
+  assert.equal((await profissional(registro, 'PUT', alterados)).codigo, 403);
+  assert.equal((await gestor(`${caminho}/LOC-ausente`, 'PUT', alterados)).codigo, 404);
+  const atualizado = await gestor(registro, 'PUT', alterados);
+  assert.equal(atualizado.codigo, 200);
+  assert.deepEqual(atualizado.conteudo, { id: local.conteudo.id, ...alterados });
+  const jornada = (await estado(paciente)).journeys.find(({ id }) => id === criada.conteudo.id);
+  assert.equal(jornada.unit, alterados.nome);
+  assert.equal(jornada.unitLink, alterados.link);
+  assert.equal(jornada.stages[0].location, alterados.nome);
+  assert.equal(jornada.stages[0].locationLink, alterados.link);
+  assert.equal((await gestor('/api/estado')).codigo, 403);
 });
 
 // Tenta criar ciclo nos pré-requisitos e checa que nada inválido entra no banco
@@ -168,6 +214,25 @@ test('RNF005: duas edições simultâneas geram um sucesso e um conflito HTTP 40
   assert.equal((await banco.query('SELECT COUNT(*) FROM historico WHERE jornada_id=$1', [jornada.id])).rows[0].count, '2');
 });
 
+test('etapas legadas sem pré-requisitos explícitos avançam em sequência', async () => {
+  let jornada = await criar([
+    { nome: 'Triagem antiga', responsavel: 'Equipe' },
+    { nome: 'Consulta antiga', responsavel: 'Equipe' },
+    { nome: 'Orientação independente', responsavel: 'Equipe', preRequisitos: [] }
+  ]);
+  const [triagem, consulta, orientacao] = jornada.stages;
+  await banco.query("UPDATE etapas SET dados = dados - 'dependsOn' WHERE id IN ($1, $2)", [triagem.id, consulta.id]);
+  const atualizar = (id) => profissional(`/api/jornadas/${jornada.id}/etapas/${id}`, 'PUT', dadosEtapa(jornada));
+  assert.equal((await atualizar(consulta.id)).codigo, 422);
+  assert.equal((await atualizar(orientacao.id)).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.deepEqual(jornada.stageAvailability[consulta.id].missing, [triagem.id]);
+  assert.equal((await atualizar(triagem.id)).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  assert.equal(jornada.stageAvailability[consulta.id].available, true);
+  assert.equal((await atualizar(consulta.id)).codigo, 200);
+});
+
 // Paralelismo: bloqueio no ramo A deixa o ramo B livre, mas trava a consulta que depende dos dois
 test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos dois', async () => {
   let jornada = await criar([
@@ -175,7 +240,10 @@ test('RN01/RF002: bloqueio em A preserva B disponível; consulta depende dos doi
     { nome: 'B', responsavel: 'Equipe', preRequisitos: [] },
     { nome: 'Consulta', responsavel: 'Equipe', preRequisitos: [0, 1] }
   ]);
-  const resposta = await profissional(`/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia: { motivo: 'Documento ilegível', acao: 'Reenviar', responsavel: 'Secretariado', bloqueante: true } }));
+  const etapaA = `/api/jornadas/${jornada.id}/etapas/${jornada.stages[0].id}`;
+  assert.equal((await profissional(etapaA, 'PUT', dadosEtapa(jornada, 'Em andamento'))).codigo, 200);
+  jornada = await jornadaAtual(jornada.id);
+  const resposta = await profissional(etapaA, 'PUT', dadosEtapa(jornada, 'Pendente', { pendencia: { motivo: 'Documento ilegível', acao: 'Reenviar', responsavel: 'Secretariado', bloqueante: true } }));
   assert.equal(resposta.codigo, 200);
   jornada = (await estado(paciente)).journeys.find((item) => item.id === jornada.id);
   assert.deepEqual(modelo.availableStages(jornada).map((etapa) => etapa.title), ['B']);
@@ -376,7 +444,7 @@ test('RF013: encaminhamentos ficam restritos ao Secretariado', async () => {
     ['/api/encaminhamentos/opcoes', 'GET']
   ]) assert.equal((await profissional(caminho, metodo, metodo === 'GET' ? undefined : {})).codigo, 403);
   const tabelas = await banco.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename', [esquema]);
-  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'notificacoes', 'pacientes', 'resultados', 'reusos', 'sessoes', 'usuarios']);
+  assert.deepEqual(tabelas.rows.map((linha) => linha.tablename), ['encaminhamentos', 'etapas', 'historico', 'jornadas', 'locais', 'notificacoes', 'pacientes', 'resultados', 'reusos', 'sessoes', 'usuarios']);
 });
 
 // Busca rápida do Secretariado por nome ou prefixo do CPF sem vazar documentos

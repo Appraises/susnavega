@@ -6,6 +6,7 @@ const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { randomBytes, scryptSync } = require('node:crypto');
 const modelo = require('../dist/model.js');
+const { vincularLocaisExistentes } = require('./locais.js');
 
 // Cria o pool de conexões e loga se cair o acesso ao banco
 function criarConexao(endereco = process.env.DATABASE_URL, configuracao = {}) {
@@ -41,6 +42,7 @@ async function prepararBanco(banco) {
     await conexao.query(esquema);
     const existentes = await conexao.query('SELECT id FROM pacientes LIMIT 1');
     if (!existentes.rowCount) await criarDadosIniciais(conexao);
+    await vincularLocaisExistentes(conexao);
     await garantirCpfDemonstracao(conexao);
     await garantirContaSecretariado(conexao);
     await garantirContaGestor(conexao);
@@ -108,12 +110,15 @@ async function criarDadosIniciais(conexao) {
   }
   for (const jornada of estado.journeys) {
     const ativa = jornada.stages.some((etapa) => etapa.status !== 'Aguardando');
-    await conexao.query('INSERT INTO jornadas VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,$9)', [jornada.id, jornada.patientId, jornada.title, jornada.type, 'Hospital Universitário', jornada.startDate, '', ativa ? 'Ativa' : 'Planejada', jornada.updatedAt]);
+    await conexao.query(
+      'INSERT INTO jornadas (id,paciente_id,titulo,tipo,unidade,inicio,objetivo,situacao,atualizada_em) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [jornada.id, jornada.patientId, jornada.title, jornada.type, 'Hospital Universitário', jornada.startDate, '', ativa ? 'Ativa' : 'Planejada', jornada.updatedAt]
+    );
     for (const [ordem, etapa] of jornada.stages.entries()) {
       if (etapa.location.includes('UBS') || etapa.location.includes('Clínica')) etapa.location = 'Hospital Universitário';
       if (etapa.owner === 'Equipe APS') etapa.owner = 'Equipe hospitalar';
       etapa.pending.forEach((pendencia) => { pendencia.blocking = false; });
-      await conexao.query('INSERT INTO etapas VALUES ($1,$2,$3,$4)', [etapa.id, jornada.id, ordem, etapa]);
+      await conexao.query('INSERT INTO etapas (id,jornada_id,ordem,dados) VALUES ($1,$2,$3,$4)', [etapa.id, jornada.id, ordem, etapa]);
     }
   }
 }

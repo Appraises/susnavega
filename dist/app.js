@@ -30,7 +30,7 @@ let focusBeforeModal;
 let showCompleted = false;
 const PATIENT_SCREENS = new Set(['patient-home', 'patient-journey']);
 const PROFESSIONAL_SCREENS = new Set(['professional-search', 'professional-history', 'professional-create', 'professional-manage', 'professional-import']);
-const MANAGER_SCREENS = new Set(['manager-dashboard']);
+const MANAGER_SCREENS = new Set(['manager-dashboard', 'manager-locations']);
 const SECRETARIAT_SCREENS = new Set(['secretariat-referrals']);
 let session = null;
 let state = estadoVazio();
@@ -40,6 +40,8 @@ let referralEditId = null;
 let patientJourneyId = state.journeys[0]?.id;
 let professionalJourneyId = patientJourneyId;
 const patientStageIds = new Set();
+const patientDetailViewport = matchMedia('(max-width: 760px)');
+const stageUpdateDate = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const queuedJourneyLayouts = new WeakSet();
 let professionalStageId = null;
 
@@ -95,6 +97,7 @@ function closeMenu() {
 function showLogin() {
   closeNotifications();
   document.querySelector('#help-dialog').close();
+  document.querySelector('#manager-location-dialog').close();
   confirmarRemocaoEtapa.close('cancelar');
   document.querySelector('#refresh-status').textContent = '';
   document.querySelector('#auth-screen').hidden = false;
@@ -132,6 +135,9 @@ function restaurarTelaPaciente() {
   const jornada = tela?.pacienteId === state.patient.id ? findJourney(tela.jornadaId) : null;
   patientJourneyId = jornada?.id;
   patientStageIds.clear();
+  const spine = document.getElementById('patient-journey-spine');
+  spine.dataset.journeyId = jornada?.id || '';
+  spine.dataset.openBranchId = jornada ? tela.grupoAbertoId || '' : '';
   if (jornada) {
     for (const id of tela.etapasAbertas || [tela.etapaId]) {
       if (jornada.stages.some((etapa) => etapa.id === id)) patientStageIds.add(id);
@@ -144,7 +150,12 @@ function restaurarTelaPaciente() {
 function registrarTelaPaciente(tela, { restaurando = false, encaminhamentoId = null } = {}) {
   const jornadaId = tela === 'patient-journey' ? patientJourneyId : null;
   const anterior = history.state?.telaPaciente;
-  const proximo = { pacienteId: state.patient.id, jornadaId, etapasAbertas: jornadaId ? [...patientStageIds] : [], encaminhamentoId: jornadaId ? encaminhamentoId : null };
+  const proximo = {
+    pacienteId: state.patient.id, jornadaId,
+    etapasAbertas: jornadaId ? [...patientStageIds] : [],
+    grupoAbertoId: jornadaId ? document.getElementById('patient-journey-spine').dataset.openBranchId || '' : '',
+    encaminhamentoId: jornadaId ? encaminhamentoId : null
+  };
   if (!restaurando && anterior?.pacienteId === proximo.pacienteId && anterior.jornadaId !== jornadaId) {
     history.pushState({ telaPaciente: proximo }, '');
   } else history.replaceState({ telaPaciente: proximo }, '');
@@ -173,10 +184,25 @@ function showScreen(id, opcoes = {}) {
   if (id === 'professional-search') renderSearch();
   screens.forEach((screen) => screen.classList.toggle('active', screen.id === id));
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.screen === id));
+  if (id === 'manager-locations') carregarLocaisGestao();
+  if (id === 'professional-create') preencherLocaisDaJornada();
   closeMenu();
   if (session.role === 'patient') registrarTelaPaciente(id, opcoes);
   if (id === 'patient-journey' && rolarParaDetalhePaciente(opcoes.encaminhamentoId)) return;
   window.scrollTo({ top: 0, behavior: movimentoDaRolagem() });
+}
+
+function journeyCardStatus(journey, next) {
+  if (next.kind === 'complete') {
+    const count = Model.openPendings(journey).length;
+    if (count) return count === 1 ? '1 pendência aberta' : `${count} pendências abertas`;
+    return 'Concluída';
+  }
+  if (next.kind === 'pending') return next.owner === 'Paciente' ? 'Ação necessária' : `Aguardando ${next.owner}`;
+  if (next.kind === 'stage') return `Próximo: ${next.title}`;
+  if (next.kind === 'paused') return 'Jornada suspensa';
+  if (next.kind === 'awaiting-completion') return 'Aguardando conclusão';
+  return next.title;
 }
 
 // Renderiza a home do paciente com as jornadas e o cartão de destaque no topo
@@ -192,35 +218,39 @@ function renderPatientHome() {
     const info = progress(journey);
     const next = journey.nextStep || Model.nextStep(journey);
     const symbol = journeySymbol(journey);
+    const cardStatus = journeyCardStatus(journey, next);
     return `<article class="journey-card featured" role="button" tabindex="0" data-screen="patient-journey" data-journey-id="${escaparHtml(journey.id)}" aria-label="Abrir ${escaparHtml(journey.title)}">
       <div class="card-top">${statusPill(Model.journeyStatus(journey))}<span class="card-code">${escaparHtml(journey.id)}</span></div>
       <div class="journey-symbol ${symbol.css}" aria-hidden="true">${symbol.glyph}</div>
       <h3>${escaparHtml(journey.title)}</h3><p>${escaparHtml(journey.unit)} · ${escaparHtml(journey.type)}</p>
       <div class="mini-progress"><span style="width:${info.percent}%"></span></div>
-      <div class="card-progress-label"><span>${info.completed} de ${info.total} concluídas</span><strong>${escaparHtml(next.kind === 'complete' ? 'Concluída' : next.kind === 'paused' ? 'Jornada suspensa' : next.kind === 'awaiting-completion' ? 'Aguardando conclusão' : next.kind === 'pending' ? next.owner === 'Paciente' ? 'Ação necessária' : `Aguardando ${next.owner}` : `Próximo: ${next.title}`)}</strong></div>
-      <footer><span>Atualizada ${escaparHtml(dataResumida(journey.updatedAt.slice(0, 10)))}</span><span class="card-link">Ver jornada →</span></footer>
+      <div class="card-progress-label"><span>${info.completed} de ${info.total} concluídas</span><strong>${escaparHtml(cardStatus)}</strong></div>
+      <footer><span>Atualizada ${escaparHtml(dataResumida(journey.updatedAt))}</span><span class="card-link">Ver jornada →</span></footer>
     </article>`;
   }).join('') : '<p class="empty-state">Nenhuma jornada nesta categoria.</p>';
 
   const emAcompanhamento = active.filter((journey) => Model.journeyStatus(journey) !== 'Suspensa');
-  const pendingJourney = emAcompanhamento.find((journey) => Model.openPendings(journey).some((item) => item.owner === 'Paciente'));
-  const target = pendingJourney || emAcompanhamento.find((journey) => Model.openPendings(journey).length) || active[0];
+  const comPendencias = [...emAcompanhamento, ...complete].map((journey) => ({
+    journey, pendings: Model.openPendings(journey)
+  })).filter(({ pendings }) => pendings.length);
+  const destaque = comPendencias.find(({ pendings }) => pendings.some((item) => item.owner === 'Paciente')) || comPendencias[0];
+  const target = destaque?.journey || active[0];
   const attention = section.querySelector('.attention-card');
   const button = attention.querySelector('button');
   if (target) {
-    const acaoDoPaciente = pendingJourney && Model.openPendings(pendingJourney).find((item) => item.owner === 'Paciente');
-    const next = acaoDoPaciente
-      ? { ...acaoDoPaciente, kind: 'pending', title: acaoDoPaciente.action }
+    const pendencia = destaque?.pendings.find((item) => item.owner === 'Paciente') || destaque?.pendings[0];
+    const next = pendencia
+      ? { ...pendencia, kind: 'pending', title: pendencia.action }
       : target.nextStep || Model.nextStep(target);
     const hasPending = next.kind === 'pending';
     const patientAction = hasPending && next.owner === 'Paciente';
     const etapa = target.stages.find((item) => item.id === next.stageId);
     attention.classList.toggle('is-calm', !hasPending);
     attention.querySelector('.attention-icon').textContent = hasPending ? '!' : '→';
-    attention.querySelector('.eyebrow').textContent = patientAction ? 'PRECISA DA SUA ATENÇÃO' : hasPending ? 'PENDÊNCIA COM A EQUIPE' : ['paused', 'awaiting-completion'].includes(next.kind) ? 'SITUAÇÃO DA JORNADA' : 'PRÓXIMO PASSO';
+    attention.querySelector('.eyebrow').textContent = patientAction ? 'PRECISA DA SUA ATENÇÃO' : hasPending ? 'PENDÊNCIA COM A EQUIPE' : ['planned', 'paused', 'awaiting-completion'].includes(next.kind) ? 'SITUAÇÃO DA JORNADA' : 'PRÓXIMO PASSO';
     attention.querySelector('strong').textContent = hasPending ? patientAction ? next.title : `${next.owner}: ${next.title}` : next.kind === 'stage' ? `Próximo: ${next.title}` : next.title;
     attention.querySelector('.attention-meta').textContent = hasPending
-      ? `Motivo: ${next.reason} · Responsável: ${next.owner}${next.dueDate ? ` · Prazo: ${dataPorExtenso(next.dueDate)}` : ''}`
+      ? `${target.title} · Motivo: ${next.reason} · Responsável: ${next.owner}${next.dueDate ? ` · Prazo: ${dataPorExtenso(next.dueDate)}` : ''}`
       : [target.title, etapa?.date && dataPorExtenso(etapa.date), etapa?.location].filter(Boolean).join(' · ');
     button.dataset.journeyId = target.id;
     button.dataset.stageId = next.stageId || '';
@@ -246,9 +276,7 @@ function renderPatientHome() {
 }
 
 function stagePrerequisites(journey, stage) {
-  const previous = journey.stages[journey.stages.indexOf(stage) - 1];
-  const ids = Array.isArray(stage.dependsOn) ? stage.dependsOn : previous ? [previous.id] : [];
-  return [...new Set(ids)].map((id) => journey.stages.find((item) => item.id === id)).filter(Boolean);
+  return Model.stagePrerequisiteIds(journey.stages, stage).map((id) => journey.stages.find((item) => item.id === id)).filter(Boolean);
 }
 
 function journeyWave(point, from, to, y, lift) {
@@ -282,21 +310,68 @@ function journeyCurve(from, to, vertical, route) {
   return `M ${origin}${lead} C ${point(curveStart + handle, start.y + wave)} ${point(end.x - handle, end.y - wave)} ${target}`;
 }
 
-function paintJourneyPaths(svg, links, vertical) {
+function journeyNodeCenter(node, bounds) {
+  const dot = node.querySelector('.node-dot').getBoundingClientRect();
+  return { x: dot.left + dot.width / 2 - bounds.left, y: dot.top + dot.height / 2 - bounds.top };
+}
+
+function journeyCompletionClass(stages) {
+  const pending = stages.some((stage) => (stage.pending || []).some((item) => item.status === 'Aberta' && item.blocking === false));
+  return pending ? 'done done-with-pending' : 'done';
+}
+
+function journeyPathClass(from) {
+  const blocked = from.classList.contains('blocks-progress') || from.classList.contains('blocked-prerequisite');
+  if (blocked) return 'path-blocked';
+  if (!from.classList.contains('done')) return 'path-shadow';
+  return from.classList.contains('done-with-pending') ? 'path-done path-done-pending' : 'path-done';
+}
+
+function paintJourneyPaths(svg, links, vertical, anchors = new Map()) {
   const bounds = svg.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return;
   const buttons = new Set(links.flatMap(({ from, to }) => [from, to]));
-  const centers = new Map([...buttons].map((button) => {
-    const dot = button.querySelector('.node-dot').getBoundingClientRect();
-    return [button, { x: dot.left + dot.width / 2 - bounds.left, y: dot.top + dot.height / 2 - bounds.top }];
-  }));
+  const centers = new Map([...buttons].map((button) => [button, anchors.get(button) || journeyNodeCenter(button, bounds)]));
   svg.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
   for (const { from, to, path, skipsLevel } of links) {
     const route = skipsLevel && (path.dataset.boundary === 'exit' ? 'exit' : 'gutter');
     path.setAttribute('d', journeyCurve(centers.get(from), centers.get(to), vertical, route));
-    const blocked = from.classList.contains('blocks-progress') || from.classList.contains('blocked-prerequisite');
-    path.setAttribute('class', blocked ? 'path-blocked' : from.classList.contains('done') && to.classList.contains('done') ? 'path-done' : 'path-shadow');
+    path.setAttribute('class', journeyPathClass(from));
   }
+}
+
+function alignMobileJourneyBranch(panel, svg, main, connectors, vertical) {
+  const map = svg.parentElement;
+  const mainBounds = main.getBoundingClientRect();
+  const svgBounds = svg.getBoundingClientRect();
+  const panelBounds = panel.getBoundingClientRect();
+  const anchors = new Map();
+  for (const { kind, node, path, previous } of connectors) {
+    const anchor = map.querySelector(`.journey-branch-${kind}`);
+    const connector = svg.querySelector(`[data-mobile-connector="${kind}"]`);
+    connector.removeAttribute('d');
+    if (!anchor || !vertical || !node || !path) continue;
+
+    const nodeCenter = journeyNodeCenter(node, mainBounds);
+    const anchorCenter = {
+      x: nodeCenter.x + mainBounds.left - svgBounds.left,
+      y: journeyNodeCenter(anchor, svgBounds).y
+    };
+    anchors.set(anchor, anchorCenter);
+    const entering = kind === 'entry';
+    const edge = entering ? panelBounds.top : panelBounds.bottom;
+    const mainEdge = edge - mainBounds.top;
+    const branchEdge = edge - svgBounds.top;
+    const pathClass = journeyPathClass(previous || anchor);
+    const verticalLine = (x, fromY, toY) => `M ${x} ${fromY} V ${toY}`;
+    path.setAttribute('d', entering ? verticalLine(nodeCenter.x, nodeCenter.y, mainEdge)
+      : verticalLine(nodeCenter.x, mainEdge, nodeCenter.y));
+    connector.setAttribute('d', entering ? verticalLine(anchorCenter.x, branchEdge, anchorCenter.y)
+      : verticalLine(anchorCenter.x, anchorCenter.y, branchEdge));
+    path.setAttribute('class', pathClass);
+    connector.setAttribute('class', pathClass);
+  }
+  return anchors;
 }
 
 function drawJourneyPaths(spine) {
@@ -304,12 +379,21 @@ function drawJourneyPaths(spine) {
   const vertical = getComputedStyle(spine).getPropertyValue('--journey-vertical').trim() === '1';
   const main = spine.querySelector('.journey-spine-path');
   const stops = [...spine.querySelectorAll('.spine-node')];
-  const segments = [...main.querySelectorAll('path')];
+  const entryPath = main.querySelector('[data-mobile-branch-entry]');
+  entryPath?.removeAttribute('d');
+  const segments = [...main.querySelectorAll('path:not([data-mobile-branch-entry])')];
   paintJourneyPaths(main, segments.map((path, index) => ({ path, from: stops[index], to: stops[index + 1] })), vertical);
 
-  const map = spine.querySelector('.journey-branch-body:not([hidden]) .journey-branch-map');
-  if (!map) return;
+  const panel = spine.querySelector('.journey-branch-body:not([hidden])');
+  if (!panel) return;
+  const map = panel.querySelector('.journey-branch-map');
   const svg = map.querySelector('.journey-branch-path');
+  const group = panel.closest('.journey-spine-item').querySelector('.spine-node');
+  const index = stops.indexOf(group);
+  const anchors = alignMobileJourneyBranch(panel, svg, main, [
+    { kind: 'entry', node: group, path: entryPath },
+    { kind: 'exit', node: stops[index + 1], path: segments[index], previous: group },
+  ], vertical);
   const stages = new Map([...map.querySelectorAll('[data-stage-id]')].map((button) => [button.dataset.stageId, button]));
   const links = [...svg.querySelectorAll('[data-from][data-to]')].map((path) => ({
     path, from: stages.get(path.dataset.from), to: stages.get(path.dataset.to), skipsLevel: path.hasAttribute('data-skips-level')
@@ -320,7 +404,7 @@ function drawJourneyPaths(spine) {
     const [from, to] = path.dataset.boundary === 'entry' ? [anchor, stage] : [stage, anchor];
     links.push({ path, from, to, skipsLevel: path.hasAttribute('data-skips-level') });
   }
-  paintJourneyPaths(svg, links, vertical);
+  paintJourneyPaths(svg, links, vertical, anchors);
 }
 
 function setOpenJourneyBranch(spine, id) {
@@ -338,12 +422,12 @@ function scheduleJourneyLayout(spine) {
   queuedJourneyLayouts.add(spine);
   requestAnimationFrame(() => {
     queuedJourneyLayouts.delete(spine);
-    drawJourneyPaths(spine);
     positionPatientDetails(spine);
+    drawJourneyPaths(spine);
   });
 }
 
-function journeyBranchMap(journey, flow, position, stageButton) {
+function journeyBranchMap(journey, flow, position, stageButton, detailSlot) {
   const group = flow[position - 1];
   const { nodes, edges, levelCount, laneCount } = Model.journeyBranchLayout(group);
   const levels = Array.from({ length: levelCount }, () => []);
@@ -354,22 +438,27 @@ function journeyBranchMap(journey, flow, position, stageButton) {
   const entries = previous ? group.stages.filter((stage) => stagePrerequisites(journey, stage).includes(previous)) : [];
   const exits = next ? stagePrerequisites(journey, next).filter((stage) => stageLevels.has(stage.id)) : [];
   const boundary = (kind, stage, skip) => `<path data-boundary="${kind}" data-stage="${escaparHtml(stage.id)}"${skip ? ' data-skips-level' : ''}></path>`;
-  const anchor = (kind, stage) => `<span class="journey-branch-anchor journey-branch-${kind} ${stage.status === 'Concluído' ? 'done' : ''}" title="${escaparHtml(stage.title)}" aria-hidden="true"><span class="node-dot"></span></span>`;
+  const anchor = (kind, stage) => {
+    const progressClass = stage.status === 'Concluído' && !Model.blockingPendings(stage).length
+      ? journeyCompletionClass([stage]) : Model.stageBlockers(journey, stage).length ? 'blocks-progress' : '';
+    return `<span class="journey-branch-anchor journey-branch-${kind} ${progressClass}" title="${escaparHtml(stage.title)}" aria-hidden="true"><span class="node-dot"></span></span>`;
+  };
   return `<div class="journey-branch-viewport">
     <div class="journey-branch-map" style="--branch-levels:${levelCount};--branch-lanes:${laneCount}">
       <svg class="journey-path journey-branch-path" aria-hidden="true">${edges.map(({ from, to }) =>
         `<path data-from="${escaparHtml(from)}" data-to="${escaparHtml(to)}"${stageLevels.get(to) - stageLevels.get(from) > 1 ? ' data-skips-level' : ''}></path>`
       ).join('')}${entries.map((stage) => boundary('entry', stage, stageLevels.get(stage.id) > 0)).join('')}
-      ${exits.map((stage) => boundary('exit', stage, stageLevels.get(stage.id) < levelCount - 1)).join('')}</svg>
+      ${exits.map((stage) => boundary('exit', stage, stageLevels.get(stage.id) < levelCount - 1)).join('')}
+      <path data-mobile-connector="entry"></path><path data-mobile-connector="exit"></path></svg>
       ${entries.length ? anchor('entry', previous) : ''}
       ${exits.length ? anchor('exit', next) : ''}
       ${levels.map((level, index) => `<ol class="journey-branch-level" aria-label="Nível ${index + 1}" role="list">
         ${level.sort((a, b) => a.lane - b.lane).map(({ stage, lane }, item) => {
           const lastOnly = level.length % 2 === 1 && item === level.length - 1;
           const column = laneCount === 1 ? 2 : laneCount === 2 ? lane * 2 + 1 : lastOnly ? 2 : item % 2 * 2 + 1;
-          const row = laneCount <= 2 ? 1 : Math.floor(item / 2) * 2 + 1;
-          return `<li class="journey-branch-node" role="listitem" style="--branch-level:${index + 1};--branch-track:${lane * 2 + 1};--branch-mobile-column:${column};--branch-mobile-row:${row}">
-            ${stageButton(stage, `${position}.${group.stages.indexOf(stage) + 1}`, true)}
+          const row = Math.floor(item / 2) * 3 + 1;
+          return `<li class="journey-branch-node" role="listitem" style="--branch-level:${index + 1};--branch-track:${lane * 2 + 1};--branch-mobile-column:${column};--branch-mobile-row:${row};--branch-mobile-detail-row:${row + item % 2 + 1}">
+            ${stageButton(stage, `${position}.${group.stages.indexOf(stage) + 1}`, true)}${detailSlot}
           </li>`;
         }).join('')}
       </ol>`).join('')}
@@ -381,13 +470,17 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
   const flow = Model.journeyFlow(journey);
   const sameJourney = spine.dataset.journeyId === journey.id;
   const stageChanged = !sameJourney || spine.dataset.selectedStageId !== (selectedId || '');
+  const activeStageId = patient ? [...patientStageIds].at(-1) : selectedId;
   const selectedGroup = (patient || stageChanged) && flow.find((node) => node.type === 'group'
-    && node.stages.some((stage) => patient ? patientStageIds.has(stage.id) : stage.id === selectedId));
-  const openId = selectedGroup?.id || (sameJourney ? spine.dataset.openBranchId : '') || '';
+    && node.stages.some((stage) => stage.id === activeStageId));
+  const rememberedGroup = sameJourney && flow.some((node) => node.type === 'group' && node.id === spine.dataset.openBranchId)
+    ? spine.dataset.openBranchId : '';
+  const openId = selectedGroup?.id || (patient && activeStageId ? '' : rememberedGroup);
+  const detailSlot = patient ? '<div class="journey-mobile-detail-slot"></div>' : '';
   const focused = spine.contains(document.activeElement) && document.activeElement.matches('.timeline-node')
     ? document.activeElement : null;
   const planned = journey.situacao === 'Planejada';
-  const currentStageId = patient ? (journey.nextStep || Model.nextStep(journey)).stageId : null;
+  const currentStageId = patient && !planned ? (journey.nextStep || Model.nextStep(journey)).stageId : null;
   spine.dataset.journeyId = journey.id;
   spine.dataset.selectedStageId = selectedId || '';
   spine.style.setProperty('--spine-count', flow.length || 1);
@@ -422,7 +515,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
     const callout = pending ? pending.owner === 'Paciente' ? 'AÇÃO NECESSÁRIA' : 'PENDÊNCIA DA EQUIPE' : 'VOCÊ ESTÁ AQUI';
 
     const blockingClass = blockedHere ? 'blocks-progress' : blockedBefore ? 'blocked-prerequisite' : '';
-    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? 'done' : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}" ${control} ${current ? 'aria-current="step"' : ''}>
+    return `<button type="button" class="timeline-node ${inBranch ? '' : 'spine-node'} ${done ? journeyCompletionClass([stage]) : available ? 'available' : ''} ${current ? 'current' : ''} ${pending ? 'has-pending' : ''} ${blockingClass} ${selected ? 'selected' : ''}" data-stage-id="${escaparHtml(stage.id)}"${patient ? ` data-stage-position="${position}"` : ''} ${control} ${current ? 'aria-current="step"' : ''}>
       ${current ? `<span class="current-callout" aria-hidden="true">${callout}</span><span class="pulse" aria-hidden="true"></span>` : ''}
       <span class="node-dot" aria-hidden="true">${blockedHere ? '!' : done ? '✓' : position}</span>
       <span class="node-copy"><span class="node-caption"><small>${escaparHtml(label)}</small><i class="node-chevron" aria-hidden="true"></i></span>
@@ -432,12 +525,12 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
     </button>`;
   };
 
-  spine.querySelector('.journey-spine-path').innerHTML = '<path></path>'.repeat(Math.max(0, flow.length - 1));
+  spine.querySelector('.journey-spine-path').innerHTML = '<path></path>'.repeat(Math.max(0, flow.length - 1)) + '<path data-mobile-branch-entry></path>';
   spine.querySelector('.journey-spine-track').innerHTML = flow.map((node, index) => {
     const position = index + 1;
     let content;
     if (node.type === 'stage') {
-      content = stageButton(node.stage, position);
+      content = stageButton(node.stage, position) + detailSlot;
     } else {
       const complete = node.stages.filter((stage) => stage.status === 'Concluído').length;
       const panelId = `${spine.id}-branch-${position}`;
@@ -445,7 +538,7 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
       const blockedBefore = !blockedHere && node.stages.some((stage) => stage.status !== 'Concluído' && Model.stageBlockers(journey, stage).length);
       const blockingClass = blockedHere ? 'blocks-progress' : blockedBefore ? 'blocked-prerequisite' : '';
       const preview = node.stages.map((stage, number) => `<span class="journey-branch-marker ${Model.blockingPendings(stage).length ? 'marker-blocked' : ''}" style="--marker-depth:${number + 1}">${position}.${number + 1}</span>`).join('');
-      content = `<button type="button" class="timeline-node spine-node journey-branch-toggle ${blockingClass} ${complete === node.stages.length && !blockedHere ? 'done' : ''}" style="--preview-depth:${node.stages.length}" data-branch-id="${escaparHtml(node.id)}" aria-controls="${panelId}" aria-expanded="false">
+      content = `<button type="button" class="timeline-node spine-node journey-branch-toggle ${blockingClass} ${complete === node.stages.length && !blockedHere ? journeyCompletionClass(node.stages) : ''}" style="--preview-depth:${node.stages.length}" data-branch-id="${escaparHtml(node.id)}" aria-controls="${panelId}" aria-expanded="false">
         <span class="journey-branch-preview" aria-hidden="true">${preview}</span>
         <span class="node-dot branch-dot" aria-hidden="true">${position}</span>
         <span class="node-copy"><span class="node-caption"><small>ETAPA ${position}</small><i class="node-chevron" aria-hidden="true"></i></span>
@@ -454,7 +547,8 @@ function renderJourneySpine(spine, journey, selectedId, patient = false) {
       </button>
       <div class="journey-branch-body journey-inline-sheet" id="${panelId}" hidden>
         <h3 class="journey-branch-title">Etapas do grupo ${position}</h3>
-        ${journeyBranchMap(journey, flow, position, stageButton)}
+        <button type="button" class="journey-branch-close" data-close-journey-branch aria-label="Fechar grupo de etapas ${position}">×</button>
+        ${journeyBranchMap(journey, flow, position, stageButton, detailSlot)}
       </div>`;
     }
     return `<li class="journey-spine-item" role="listitem" style="--spine-column:${position};--spine-row:${index * 2 + 1}">${content}</li>`;
@@ -479,10 +573,11 @@ function renderPatientJourney() {
   const screen = document.querySelector('#patient-journey');
   screen.querySelector('.journey-breadcrumb-title').textContent = journey.title;
   screen.querySelector('#patient-journey-title').textContent = journey.title;
-  screen.querySelector('.journey-subtitle').textContent = `${journey.unit} · Iniciada em ${dataPorExtenso(journey.startDate)}`;
-  screen.querySelector('.journey-heading .status-pill').outerHTML = statusPill(Model.journeyStatus(journey));
-  screen.querySelector('.journey-code strong').textContent = journey.id;
   const situation = Model.journeyStatus(journey);
+  const startLabel = situation === 'Planejada' ? 'Início previsto para' : 'Iniciada em';
+  screen.querySelector('.journey-subtitle').textContent = `${journey.unit} · ${startLabel} ${dataPorExtenso(journey.startDate)}`;
+  screen.querySelector('.journey-heading .status-pill').outerHTML = statusPill(situation);
+  screen.querySelector('.journey-code strong').textContent = journey.id;
   screen.querySelector('.timeline-header h2').textContent = situation === 'Concluída' ? 'Jornada concluída'
     : situation === 'Aguardando conclusão' ? 'Todas as etapas concluídas' : 'Acompanhe suas etapas';
   screen.querySelector('.journey-hint').textContent = `${info.completed} de ${info.total} etapas concluídas`;
@@ -499,8 +594,16 @@ function renderPatientJourney() {
 
   screen.querySelector('#patient-journey-empty').hidden = Boolean(info.total);
   const spine = screen.querySelector('.journey-spine');
+  const activeElement = document.activeElement;
+  const focusedCard = spine.contains(activeElement) && activeElement.closest('.journey-stage-detail');
   renderJourneySpine(spine, journey, null, true);
   renderPatientDetails(spine, journey, { refresh: true });
+  if (focusedCard) {
+    const target = activeElement.matches('[data-close-stage-detail]') ? '[data-close-stage-detail]'
+      : activeElement.matches('.detail-location-link') ? '.detail-location-link' : '.detail-title';
+    const replacement = document.getElementById(focusedCard.id);
+    (replacement?.querySelector(target) || replacement?.querySelector('.detail-title'))?.focus({ preventScroll: true });
+  }
   renderDisponibilidade('#patient-referrals-availability', journey);
   renderEncaminhamentosDaJornada('#patient-referrals', journey.id);
 }
@@ -512,21 +615,22 @@ function patientDetailId(id) {
 // Mantém um cartão para cada etapa aberta pelo paciente.
 function renderPatientDetails(spine, journey, { refresh = false } = {}) {
   const layer = spine.querySelector('.journey-detail-layer');
-  const visibleStages = new Set();
+  const visibleStages = new Map();
+  const singleStageId = patientDetailViewport.matches ? [...patientStageIds].at(-1) : null;
   for (const button of spine.querySelectorAll('.timeline-node[data-stage-id]')) {
     const id = button.dataset.stageId;
-    const open = patientStageIds.has(id) && !button.closest('[hidden]');
+    const open = patientStageIds.has(id) && (!singleStageId || id === singleStageId) && !button.closest('[hidden]');
     button.classList.toggle('selected', open);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
-      visibleStages.add(id);
+      visibleStages.set(id, button);
       button.setAttribute('aria-controls', patientDetailId(id));
     } else button.removeAttribute('aria-controls');
   }
   for (const id of patientStageIds) {
     if (!visibleStages.has(id)) patientStageIds.delete(id);
   }
-  for (const card of layer.querySelectorAll('.journey-stage-detail')) {
+  for (const card of spine.querySelectorAll('.journey-stage-detail')) {
     if (!visibleStages.has(card.dataset.detailStageId)) card.remove();
   }
   for (const id of patientStageIds) {
@@ -536,6 +640,7 @@ function renderPatientDetails(spine, journey, { refresh = false } = {}) {
       panel = document.querySelector('#patient-stage-detail-template').content.firstElementChild.cloneNode(true);
       panel.id = patientDetailId(id);
       panel.dataset.detailStageId = id;
+      panel.querySelector('.detail-step').textContent = `Etapa ${visibleStages.get(id).dataset.stagePosition}`;
       const title = `${panel.id}-title`;
       panel.querySelector('.detail-title').id = title;
       panel.setAttribute('aria-labelledby', title);
@@ -544,16 +649,45 @@ function renderPatientDetails(spine, journey, { refresh = false } = {}) {
     } else if (refresh) fillPatientDetail(panel, journey, stage);
   }
   positionPatientDetails(spine);
+  scheduleJourneyLayout(spine);
 }
+
+patientDetailViewport.addEventListener('change', () => {
+  const spine = document.querySelector('#patient-journey.active #patient-journey-spine');
+  const journey = findJourney(patientJourneyId);
+  if (!spine || !journey || !patientStageIds.size) return;
+  const count = patientStageIds.size;
+  renderPatientDetails(spine, journey);
+  if (patientStageIds.size !== count) {
+    registrarTelaPaciente('patient-journey', { encaminhamentoId: history.state?.telaPaciente?.encaminhamentoId });
+  }
+});
 
 function fillPatientDetail(panel, journey, stage) {
   const ownBlockers = Model.blockingPendings(stage);
   const blockers = Model.stageBlockers(journey, stage);
   const blocked = blockers.length > 0 && (ownBlockers.length > 0 || stage.status !== 'Concluído');
   panel.querySelector('.detail-top .status-pill').outerHTML = statusPill(blocked ? 'Bloqueada' : stage.status);
+  const latestUpdate = stage.updatedAt || state.events.find((event) =>
+    event.journeyId === journey.id && event.stageId === stage.id && event.after?.id === stage.id)?.at;
+  const updatedAt = new Date(latestUpdate || '');
+  const updateLabel = panel.querySelector('.detail-last-update');
+  updateLabel.hidden = !Number.isFinite(updatedAt.getTime());
+  if (!updateLabel.hidden) {
+    const time = updateLabel.querySelector('time');
+    time.dateTime = updatedAt.toISOString();
+    time.textContent = stageUpdateDate.format(updatedAt);
+  }
   panel.querySelector('.detail-title').textContent = stage.title;
   panel.querySelector('[data-close-stage-detail]').setAttribute('aria-label', `Fechar detalhes de ${stage.title}`);
-  panel.querySelector('.detail-summary').textContent = stage.summary || 'Etapa registrada pela equipe responsável.';
+  const summary = panel.querySelector('.detail-summary');
+  const genericNote = /^(?:Etapa registrada pela equipe responsável|Sem pendência aberta(?: nesta etapa)?|Etapa concluída sem pendências|Nenhuma ação necessária)\.?$/i;
+  const notes = [stage.summary, stage.observation, stage.note].flatMap((value) => {
+    const note = typeof value === 'string' ? value.trim() : '';
+    return note && !genericNote.test(note) ? [note] : [];
+  });
+  summary.textContent = [...new Set(notes)].join(' ');
+  summary.hidden = !summary.textContent;
   const requirements = panel.querySelector('.stage-requirements');
   const prerequisites = stagePrerequisites(journey, stage);
   requirements.hidden = !prerequisites.length;
@@ -561,122 +695,143 @@ function fillPatientDetail(panel, journey, stage) {
     const status = Model.stageBlockers(journey, item).length ? 'Bloqueada por pendência' : item.status === 'Concluído' ? 'Concluída' : 'A concluir';
     return `<li>${escaparHtml(item.title)} <span>· ${status}</span></li>`;
   }).join('');
-  const details = panel.querySelectorAll('.detail-list strong');
-  details[0].textContent = dataPorExtenso(stage.date);
-  details[1].textContent = stage.location || journey.unit;
-  details[2].textContent = stage.owner;
+  panel.querySelector('.detail-date').textContent = stage.date ? dataPorExtenso(stage.date) : 'Sem data marcada';
+  panel.querySelector('.detail-owner').textContent = stage.owner || 'Não informado';
+  const location = panel.querySelector('.detail-location');
+  const locationName = stage.location || journey.unit || 'Local não informado';
+  const locationUrl = linkPublicoLocal(stage.locationLink || (locationName === journey.unit ? journey.unitLink : ''));
+  location.textContent = locationName;
+  if (locationUrl) {
+    const link = document.createElement('a');
+    link.className = 'detail-location-link';
+    link.href = locationUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = locationName;
+    const arrow = document.createElement('span');
+    arrow.className = 'detail-location-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    link.append(arrow);
+    location.replaceChildren(link);
+  }
   const pendencias = (stage.pending || []).filter((item) => item.status === 'Aberta');
   const relevantes = ownBlockers.length ? ownBlockers : pendencias;
   const pending = relevantes.find((item) => item.owner === 'Paciente') || relevantes[0];
   const box = panel.querySelector('.pending-box');
-  box.classList.toggle('neutral', !pending && !blocked);
-  if (pending || blocked) panel.querySelector('.detail-summary').before(box);
-  else panel.querySelector('.detail-list').after(box);
+  box.hidden = !pending && !blocked;
   const acaoDoPaciente = pending?.owner === 'Paciente';
   const tituloAcao = ownBlockers.length ? 'Pendência impeditiva' : acaoDoPaciente ? 'Sua próxima ação' : 'Aguarde a equipe';
   const orientacao = acaoDoPaciente ? pending.action : 'A equipe responsável vai cuidar desta pendência.';
   box.innerHTML = pending
-    ? `<div class="pending-title"><span>!</span><strong>${tituloAcao}</strong></div><p>${escaparHtml(orientacao)}</p><dl><div><dt>Motivo</dt><dd>${escaparHtml(pending.reason)}</dd></div>${acaoDoPaciente ? '' : `<div><dt>Ação da equipe</dt><dd>${escaparHtml(pending.action)}</dd></div>`}<div><dt>Responsável</dt><dd>${escaparHtml(pending.owner)}</dd></div>${pending.dueDate ? `<div><dt>Prazo</dt><dd>${escaparHtml(dataPorExtenso(pending.dueDate))}</dd></div>` : ''}</dl>`
-    : `<p>${escaparHtml(stage.observation || stage.note || (blocked ? '' : 'Sem pendência aberta nesta etapa.'))}</p>`;
-  if (!pending && blocked && !stage.observation && !stage.note) box.replaceChildren();
+    ? `<div class="pending-title"><span>!</span><strong>${tituloAcao}</strong></div><p>${escaparHtml(orientacao)}</p><dl><div class="pending-context"><dt>Motivo</dt><dd>${escaparHtml(pending.reason)}</dd></div>${acaoDoPaciente ? '' : `<div class="pending-context"><dt>Ação da equipe</dt><dd>${escaparHtml(pending.action)}</dd></div>`}<div><dt>Responsável</dt><dd>${escaparHtml(pending.owner)}</dd></div>${pending.dueDate ? `<div><dt>Prazo</dt><dd>${escaparHtml(dataPorExtenso(pending.dueDate))}</dd></div>` : ''}</dl>`
+    : '';
   if (ownBlockers.length) {
     box.insertAdjacentHTML('beforeend', '<p>Esta pendência bloqueia esta etapa e as que dependem dela.</p>');
   } else if (blocked) {
     const names = blockers.map((item) => item.title).join(', ');
     box.insertAdjacentHTML('afterbegin', `<div class="pending-title"><span>!</span><strong>Etapa bloqueada</strong></div><p>Aguarda a pendência em ${escaparHtml(names)}.</p>`);
   }
-  panel.querySelector('footer').textContent = `Última atualização: ${dataDoEvento(journey.updatedAt)} · Dados simulados`;
 }
 
-function overlapArea(a, b) {
-  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
-    * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-}
+function pointPatientDetail(card, rect, anchorX, anchorY) {
+  const horizontalGap = Math.max(rect.left - anchorX, anchorX - rect.right);
+  const verticalGap = Math.max(rect.top - anchorY, anchorY - rect.bottom);
+  const sideEdge = horizontalGap > verticalGap;
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const edgeLength = sideEdge ? height : width;
+  const alongEdge = sideEdge ? anchorY - rect.top : anchorX - rect.left;
+  const clearance = Math.min(18, edgeLength / 2);
+  const offset = Math.max(clearance, Math.min(alongEdge, edgeLength - clearance));
 
-function coversCenter(rect, target) {
-  const x = target.left + target.width / 2;
-  const y = target.top + target.height / 2;
-  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  card.dataset.detailSide = sideEdge
+    ? (anchorX < rect.left + width / 2 ? 'left' : 'right')
+    : (anchorY < rect.top + height / 2 ? 'top' : 'bottom');
+  card.style.setProperty('--detail-anchor', `${offset}px`);
 }
 
 function positionPatientDetails(spine) {
   const layer = spine.querySelector('.journey-detail-layer');
   if (!layer || !spine.clientWidth) return;
-  const elements = [...layer.querySelectorAll('.journey-stage-detail')];
-  if (!elements.length) return;
-  const bounds = layer.getBoundingClientRect();
-  const top = Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
-  const viewport = { left: 0, right: document.documentElement.clientWidth, top, bottom: window.innerHeight };
-  const nodes = [...spine.querySelectorAll('.timeline-node')].filter((button) => !button.closest('[hidden]')).map((button) => ({
-    id: button.dataset.stageId, dot: button.querySelector('.node-dot').getBoundingClientRect(),
-    box: button.getBoundingClientRect(), main: button.classList.contains('spine-node')
-  }));
-  const mainNodes = nodes.filter((node) => node.main);
+  const elements = [...spine.querySelectorAll('.journey-stage-detail')];
+  if (!elements.length) {
+    spine.style.removeProperty('min-height');
+    return;
+  }
   const compact = getComputedStyle(spine).getPropertyValue('--journey-vertical').trim() === '1';
-  const leftLimit = compact ? 8 : bounds.left;
-  const rightLimit = compact ? viewport.right - 8 : bounds.right;
-  const cards = elements.map((card) => ({ card, width: card.offsetWidth, height: card.offsetHeight }));
-  if (compact) cards.reverse();
-  const occupied = [];
-  const positions = [];
-  for (const { card, width, height } of cards) {
-    const anchor = nodes.find((node) => node.id === card.dataset.detailStageId);
-    if (!anchor) continue;
-    const { dot, box } = anchor;
-    const gap = 9;
-    const middle = dot.left + dot.width / 2;
+  const buttons = [...spine.querySelectorAll('.timeline-node')].filter((button) => !button.closest('[hidden]'));
+  const stages = new Map(buttons.filter((button) => button.dataset.stageId).map((button) => [button.dataset.stageId, button]));
+  for (const card of elements) {
+    const button = stages.get(card.dataset.detailStageId);
+    if (!button) continue;
+    const target = compact ? button.nextElementSibling : layer;
+    if (card.parentElement !== target) target.append(card);
+    if (compact) {
+      card.style.removeProperty('transform');
+      delete card.dataset.detailSide;
+    }
+  }
+  if (compact) {
+    spine.style.removeProperty('min-height');
+    const anchors = elements.flatMap((card) => {
+      const dot = stages.get(card.dataset.detailStageId)?.querySelector('.node-dot').getBoundingClientRect();
+      return dot ? [[card, dot.left + dot.width / 2 - card.getBoundingClientRect().left]] : [];
+    });
+    for (const [card, offset] of anchors) card.style.setProperty('--detail-anchor', `${offset}px`);
+    return;
+  }
+  const bounds = layer.getBoundingClientRect();
+  const trackBottom = spine.querySelector('.journey-spine-track').getBoundingClientRect().bottom;
+  const obstacles = buttons.map((button) => button.getBoundingClientRect());
+  for (const label of spine.querySelectorAll('.current-callout, .journey-branch-close, .journey-branch-title, .journey-branch-marker')) {
+    if (label.getClientRects().length) obstacles.push(label.getBoundingClientRect());
+  }
+  let contentBottom = trackBottom;
+  const gap = 10;
+
+  for (const card of elements) {
+    const button = stages.get(card.dataset.detailStageId);
+    if (!button) continue;
+    const dot = button.querySelector('.node-dot').getBoundingClientRect();
+    const centerX = dot.left + dot.width / 2;
     const centerY = dot.top + dot.height / 2;
-    const centered = middle - width / 2;
-    const beside = centerY - height / 2;
-    const candidates = [
-      [box.right + gap, beside], [box.left - width - gap, beside],
-      [dot.right + gap, beside], [dot.left - width - gap, beside],
-      [dot.right + gap, dot.bottom + gap], [dot.left - width - gap, dot.bottom + gap],
-      [centered, box.bottom + gap], [centered, dot.top - height - gap],
-      [centered, dot.bottom + gap], [box.right + gap, box.top], [box.left - width - gap, box.top],
-      [dot.right + gap, box.bottom - height], [dot.left - width - gap, box.bottom - height],
-      [centered, beside]
-    ];
-    for (const other of occupied) {
-      candidates.push([centered, other.bottom + gap], [centered, other.top - height - gap]);
+    const { width, height } = card.getBoundingClientRect();
+    // Os cantos livres entre nós e cartões também são opções perto da etapa.
+    const columns = new Set([bounds.left, bounds.right - width, centerX - width / 2]);
+    const rows = new Set([bounds.top, centerY - height / 2]);
+    for (const item of obstacles) {
+      columns.add(item.right + gap);
+      columns.add(item.left - width - gap);
+      rows.add(item.bottom + gap);
+      rows.add(item.top - height - gap);
     }
-    for (const node of mainNodes) {
-      if (node === anchor) continue;
-      for (const x of [centered, leftLimit, rightLimit - width]) {
-        candidates.push([x, node.box.top - height - gap], [x, node.box.bottom + gap]);
-      }
-    }
-    const anchorVisible = overlapArea(viewport, dot) > 0;
+
     let best;
-    for (const [x, y] of candidates) {
-      const left = Math.max(leftLimit, Math.min(x, rightLimit - width));
-      const cardTop = Math.max(bounds.top, y);
-      const rect = { left, top: cardTop, right: left + width, bottom: cardTop + height };
-      const gapFromNode = Math.hypot(
-        Math.max(rect.left - middle, middle - rect.right, 0),
-        Math.max(rect.top - centerY, centerY - rect.bottom, 0)
-      );
-      const nearby = gapFromNode <= (compact ? 112 : 200);
-      const coversAnchor = overlapArea(rect, dot) > 0;
-      const coversMainControl = mainNodes.some((node) => node !== anchor
-        && (coversCenter(rect, node.dot) || coversCenter(rect, node.box)));
-      let cost = Math.hypot(left + width / 2 - middle, cardTop + height / 2 - centerY) * 8;
-      if (anchorVisible) cost += (width * height - overlapArea(viewport, rect)) * .25;
-      for (const other of occupied) cost += overlapArea(rect, other) * 12;
-      for (const node of nodes) {
-        cost += overlapArea(rect, node.dot) * 13 + overlapArea(rect, node.box) * (node.main ? 3 : .7);
-      }
-      const rank = Number(coversAnchor) * 8 + Number(coversMainControl) * 4 + Number(!nearby) * 2;
-      if (!best || rank < best.rank || (rank === best.rank && cost < best.cost)) {
-        best = { rect, cost, rank };
+    let bestDistance = Infinity;
+    for (const left of columns) {
+      if (left < bounds.left || left + width > bounds.right + 0.01) continue;
+      for (const top of rows) {
+        if (top < bounds.top) continue;
+        const rect = { left, top, right: left + width, bottom: top + height };
+        const collides = obstacles.some((item) => rect.left < item.right + gap && rect.right > item.left - gap
+          && rect.top < item.bottom + gap && rect.bottom > item.top - gap);
+        if (collides) continue;
+        const distance = Math.hypot(left + width / 2 - centerX, top + height / 2 - centerY);
+        if (distance < bestDistance) {
+          best = rect;
+          bestDistance = distance;
+        }
       }
     }
-    occupied.push(best.rect);
-    positions.push({ card, rect: best.rect });
+    // A fileira abaixo de todos os obstáculos sempre cabe na largura da trilha.
+    if (!best) continue;
+    obstacles.push(best);
+    contentBottom = Math.max(contentBottom, best.bottom);
+    card.style.transform = `translate(${best.left - bounds.left}px, ${best.top - bounds.top}px)`;
+    pointPatientDetail(card, best, centerX, centerY);
   }
-  for (const { card, rect } of positions) {
-    card.style.transform = `translate(${rect.left - bounds.left}px, ${rect.top - bounds.top}px)`;
-  }
+  spine.style.minHeight = `${Math.ceil(contentBottom - bounds.top)}px`;
 }
 
 // Respeita a preferência do sistema por menos animação na rolagem
@@ -819,12 +974,18 @@ function renderProfessionalHistory() {
   stats[3].textContent = state.patient.unit;
   document.querySelector('#professional-journeys').innerHTML = state.journeys.map((journey) => {
     const info = progress(journey);
-    const stage = journey.stages[Model.currentIndex(journey) === -1 ? journey.stages.length - 1 : Model.currentIndex(journey)];
+    const stage = journey.stages[Model.currentIndex(journey)];
     const situation = Model.journeyStatus(journey);
     const symbol = journeySymbol(journey);
+    let description;
+    if (situation === 'Planejada') description = 'Aguarda início da jornada';
+    else if (situation === 'Concluída') description = 'Jornada concluída';
+    else if (situation === 'Aguardando conclusão') description = 'Etapas concluídas · confirmação pendente';
+    else if (situation === 'Suspensa') description = `Suspensa · etapa ${info.position} de ${info.total}`;
+    else description = stage ? `Etapa atual: ${stage.title} · ${info.position} de ${info.total} etapas` : 'Sem etapa atual';
     return `<article class="professional-journey-card" role="button" tabindex="0" data-screen="professional-manage" data-journey-id="${escaparHtml(journey.id)}" aria-label="Gerenciar ${escaparHtml(journey.title)}">
       <div class="pj-icon ${symbol.css === 'eye' ? 'alt' : ''}">${symbol.glyph}</div><div class="pj-main"><div>${statusPill(situation)}<small>${escaparHtml(journey.id)}</small></div>
-      <h3>${escaparHtml(journey.title)}</h3><p>${escaparHtml(situation === 'Concluída' ? 'Jornada concluída' : situation === 'Aguardando conclusão' ? 'Etapas concluídas · confirmação pendente' : situation === 'Suspensa' ? `Suspensa · etapa ${info.position} de ${info.total}` : `Etapa atual: ${stage.title} · ${info.position} de ${info.total} etapas`)} · ${info.completed} concluídas</p><div class="mini-progress"><span style="width:${info.percent}%"></span></div></div><span class="result-arrow">→</span>
+      <h3>${escaparHtml(journey.title)}</h3><p>${escaparHtml(description)} · ${info.completed} concluídas</p><div class="mini-progress"><span style="width:${info.percent}%"></span></div></div><span class="result-arrow">→</span>
     </article>`;
   }).join('');
   const activity = document.querySelector('.activity-card');
@@ -889,6 +1050,7 @@ function renderCreateSummary() {
 function renderAll() {
   if (session?.role === 'manager') {
     renderizarGestor();
+    if (document.getElementById('manager-locations').classList.contains('active')) carregarLocaisGestao();
     return;
   }
   renderNotifications();
@@ -1207,6 +1369,7 @@ document.addEventListener('click', async (event) => {
       if (destination.dataset.screen === 'patient-journey') {
         patientJourneyId = destination.dataset.journeyId;
         patientStageIds.clear();
+        document.getElementById('patient-journey-spine').dataset.openBranchId = '';
         if (destination.dataset.stageId) patientStageIds.add(destination.dataset.stageId);
       }
       if (destination.dataset.screen === 'professional-manage') { professionalJourneyId = destination.dataset.journeyId; professionalStageId = null; }
@@ -1214,16 +1377,21 @@ document.addEventListener('click', async (event) => {
     showScreen(destination.dataset.screen);
     return;
   }
-  const branchToggle = event.target.closest('.journey-branch-toggle');
+  const branchClose = event.target.closest('[data-close-journey-branch]');
+  const branchToggle = branchClose ? branchClose.closest('.journey-branch-body').previousElementSibling
+    : event.target.closest('.journey-branch-toggle');
   if (branchToggle) {
     const spine = branchToggle.closest('.journey-spine');
-    const open = branchToggle.getAttribute('aria-expanded') === 'true';
-    setOpenJourneyBranch(spine, open ? '' : branchToggle.dataset.branchId);
-    if (spine.id === 'patient-journey-spine' && patientStageIds.size) {
+    const willOpen = !branchClose && branchToggle.getAttribute('aria-expanded') !== 'true';
+    const patient = spine.id === 'patient-journey-spine';
+    if (patient) patientStageIds.clear();
+    setOpenJourneyBranch(spine, willOpen ? branchToggle.dataset.branchId : '');
+    if (patient) {
       renderPatientDetails(spine, findJourney(patientJourneyId));
       registrarTelaPaciente('patient-journey');
     }
-    if (!open) mostrarAbertura(branchToggle, branchToggle.nextElementSibling);
+    if (branchClose) branchToggle.focus({ preventScroll: true });
+    else if (willOpen) mostrarAbertura(branchToggle, branchToggle.nextElementSibling);
     return;
   }
   const patientNode = event.target.closest('#patient-journey .timeline-node[data-stage-id]');
@@ -1235,6 +1403,7 @@ document.addEventListener('click', async (event) => {
       return;
     }
     if (patientNode.classList.contains('spine-node') && spine.dataset.openBranchId) {
+      patientStageIds.clear();
       setOpenJourneyBranch(spine, '');
     }
     patientStageIds.add(id);
@@ -1449,7 +1618,7 @@ createForm.addEventListener('submit', async (evento) => {
       pacienteId: state.patient.id, titulo: document.querySelector('#journey-name').value,
       tipo: document.querySelector('#journey-type').value, objetivo: document.querySelector('#journey-objective').value,
       inicio: document.querySelector('#journey-start').value, unidade: document.querySelector('#journey-unit').value,
-      etapas
+      localId: document.querySelector('#journey-unit').selectedOptions[0]?.dataset.localId, etapas
     });
     professionalJourneyId = criada.id; professionalStageId = null;
     showScreen('professional-manage');
@@ -1672,7 +1841,7 @@ editorEtapas.addEventListener('input', (evento) => {
 function renderDisponibilidade(seletor, jornada) {
   const painel = document.querySelector(seletor);
   const disponibilidade = jornada.stageAvailability || {};
-  const proximas = jornada.stages.filter((etapa) => etapa.status !== 'Concluído');
+  const proximas = Model.orderedStages(jornada).filter((etapa) => etapa.status !== 'Concluído');
   painel.hidden = !proximas.length || ['Suspensa', 'Concluída'].includes(jornada.situacao);
   painel.innerHTML = `<h2>Próximas etapas</h2><ul>${proximas.map((etapa) => {
     const situacao = disponibilidade[etapa.id]?.blockingStageIds ? disponibilidade[etapa.id] : Model.stageAvailability(jornada, etapa);
@@ -1680,7 +1849,8 @@ function renderDisponibilidade(seletor, jornada) {
     const dependencias = situacao.missing.map(nomeDaEtapa);
     const statusDisponivel = etapa.status === 'Aguardando' ? 'Disponível' : etapa.status;
     const resumo = situacao.available ? statusDisponivel : situacao.blocked
-      ? `Bloqueada por pendência em ${situacao.blockingStageIds.map(nomeDaEtapa).join(', ')}` : 'Aguarda ' + dependencias.join(', ');
+      ? `Bloqueada por pendência em ${situacao.blockingStageIds.map(nomeDaEtapa).join(', ')}` : dependencias.length
+        ? 'Aguarda ' + dependencias.join(', ') : 'Aguarda início da jornada';
     return `<li><strong>${escaparHtml(etapa.title)}</strong> · ${escaparHtml(resumo)}</li>`;
   }).join('')}</ul>`;
 }
